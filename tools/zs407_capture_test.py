@@ -3,10 +3,10 @@ r"""
 ZS407 画面キャプチャの待ち時間テスト（v0.5.7 案の確認用。アプリ spurious_measure.html の画面キャプチャ部分だけを切り出したもの）
 
 使い方（PowerShell）:
-    py -m pip install pyserial
-    py "$env:USERPROFILE\Downloads\zs407_capture_test.py"                                  ← COM ポート一覧を表示
-    py "$env:USERPROFILE\Downloads\zs407_capture_test.py" --port COM12 --band 430           ← 手動 PTT
-    py "$env:USERPROFILE\Downloads\zs407_capture_test.py" --port COM12 --band 430 --aioc COM5  ← AIOC の DTR で PTT（D168UV など）
+    uv sync --locked
+    uv run --locked tools/zs407_capture_test.py                                  ← COM ポート一覧を表示
+    uv run --locked tools/zs407_capture_test.py --port COM12 --band 430           ← 手動 PTT
+    uv run --locked tools/zs407_capture_test.py --port COM12 --band 430 --aioc COM5  ← AIOC の DTR で PTT（D168UV など）
 
     主なオプション:
         --band 144|430   144: 広帯域 100kHz〜1.5GHz、430: 30MHz〜3GHz（アプリの capture 範囲と同じ）
@@ -41,7 +41,7 @@ try:
     import serial
     import serial.tools.list_ports
 except ImportError:
-    print("pyserial がありません:  py -m pip install pyserial")
+    print("pyserial がありません:  uv sync --locked")
     sys.exit(1)
 
 PROMPT = b"ch> "

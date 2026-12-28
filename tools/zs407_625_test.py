@@ -3,10 +3,10 @@ r"""
 ZS407 fc−625kHz 切り分けテスト（本物の発射か、測定器起因か）
 
 使い方（PowerShell）:
-    py -m pip install pyserial
-    py "$env:USERPROFILE\Downloads\zs407_625_test.py"                                        ← COM ポート一覧を表示
-    py "$env:USERPROFILE\Downloads\zs407_625_test.py" --port COM12 --aioc COM5                ← AIOC の DTR で PTT（D168UV など）
-    py "$env:USERPROFILE\Downloads\zs407_625_test.py" --port COM12                            ← 手動 PTT
+    uv sync --locked
+    uv run --locked tools/zs407_625_test.py                                        ← COM ポート一覧を表示
+    uv run --locked tools/zs407_625_test.py --port COM12 --aioc COM5                ← AIOC の DTR で PTT（D168UV など）
+    uv run --locked tools/zs407_625_test.py --port COM12                            ← 手動 PTT
 
     主なオプション:
         --fc 145.000     搬送波周波数 [MHz]（既定 145.000）
@@ -46,7 +46,7 @@ try:
     import serial
     import serial.tools.list_ports
 except ImportError:
-    print("pyserial がありません:  py -m pip install pyserial")
+    print("pyserial がありません:  uv sync --locked")
     sys.exit(1)
 
 PROMPT = b"ch> "

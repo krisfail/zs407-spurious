@@ -1,0 +1,5 @@
+[project]
+name = "zs407-spurious"
+version = "0.8.4"
+requires-python = ">=3.12"
+dependencies = ["numpy>=2", "cffi>=2", "pyserial>=3.5", "pillow>=11"]

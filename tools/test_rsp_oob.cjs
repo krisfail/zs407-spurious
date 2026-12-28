@@ -7,7 +7,7 @@ function load(page, names) {
   return new Function('location', js.replace(/^(init|rpInit)\(\);/gm, '') + '\nreturn {' + names + '}')({search:''});
 }
 const app = load('spurious_measure.html', 'parseRsp,effectivePreset,screenPlan,analyze,buildCsv,reportRow');
-const report = load('spurious_report.html', 'buildFromCsv,reportRow');
+const report = load('spurious_report.html', 'buildFromCsv,reportRow,paperCells,paperOriginals');
 
 async function run(band, fc) {
   const opts = { screen:true, rsp:true, oobBands:[band] };
@@ -48,7 +48,7 @@ async function run(band, fc) {
     assert.equal(row.oobDbc,'-65.0');
     assert.equal(row.oobDbm,transfer?'-28.0':'');
     assert.equal(row.oobJ,app.reportRow(m,a).oobJ);
-    assert(row.note.includes('RSP1B'));
+    assert(row.note.includes('RSP1B 2026-12-28'));
     assert(back.m.mod.on);
     assert.equal(back.m.mod.source,m.mod.source);
     assert(row.mod.includes(transfer?'G.227':'1 kHz'));
@@ -98,4 +98,41 @@ if (process.argv[2]) {
   assert.equal(capture.peak.f,144975000);
   assert.equal(capture.peak.dbc,-65);
   assert.equal(capture.rows.find(r=>r.f===capture.ref).dbfs,-12.04);
+}
+
+const unit = {num:'1',model:'TX<&',serial:'0007',action:'増設',emission:'F3E',rated:'5'};
+const applicant = {kind:'open',postal:'012-3456',family:'試験',given:'太郎',address:'住所',building:'建物'};
+const [[opening],[start]] = report.paperCells(applicant,[unit]);
+assert.equal(opening.P32,'012');
+assert.equal(opening.R178,'F3E');
+assert.equal(start.D12,unit.model);
+assert(!Object.values(opening).includes(unit.serial));
+assert(!Object.values(start).includes(unit.serial));
+assert.throws(()=>report.paperCells(applicant,[{...unit,num:'2'}]),/開局時/);
+const [[change],[modify]] = report.paperCells({...applicant,kind:'change'},[unit,{...unit,num:'4'},{...unit,num:'7'}]);
+assert.equal(change.T109,'住所');
+assert.equal(change.M61,'建物');
+assert.equal(change.S287,'5');
+assert.equal(change.R255,'☑ 増設');
+assert.equal(modify.C14,'第（4）送信機');
+assert.equal(modify.F15,'☑');
+assert.rejects(report.paperOriginals([new Blob(['unrecognized'])]),/原本と異なります/);
+
+for (const kind of ['open','change']) {
+  const change = kind==='change', capacity=change?9:10;
+  for (const count of [3,4,8,9,10,11,21]) {
+    const txs=Array.from({length:count},(_,i)=>({...unit,num:String(change?2*i+4:i+1),model:'TX'+i,rated:String(i+1)}));
+    const [apps,requests]=report.paperCells({...applicant,kind},txs);
+    assert.equal(apps.length, Math.ceil(count/3));
+    assert.equal(requests.length, Math.ceil(count/capacity));
+    txs.forEach((tx,i)=>{
+      const sheet=apps[Math.floor(i/3)], page=requests[Math.floor(i/capacity)];
+      const shift=36*(i%3)+(change?9:0), n=(change?13:12)+i%capacity;
+      assert.equal(sheet['F'+(183+shift)],tx.num);
+      assert.equal(sheet['S'+(206+shift)],tx.rated);
+      assert.equal(page[(change?'J':'D')+n],tx.model);
+      if (change || i>=capacity) assert(page['C'+n].includes(tx.num));
+      if (change) assert.equal(page['F'+n],'☑');
+    });
+  }
 }

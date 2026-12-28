@@ -3,9 +3,9 @@ r"""
 tinySA Ultra+ (ZS407) 実機確認スクリプト（入力には何もつながない／無線機は送信しない）
 
 使い方（PowerShell）:
-    py -m pip install pyserial
-    py "$env:USERPROFILE\Downloads\zs407_check.py"              ← COM ポート一覧を表示
-    py "$env:USERPROFILE\Downloads\zs407_check.py" --port COM6  ← 確認を実行
+    uv sync --locked
+    uv run --locked tools/zs407_check.py              ← COM ポート一覧を表示
+    uv run --locked tools/zs407_check.py --port COM6  ← 確認を実行
 
 確認内容:
     1. version / info の応答（機種判別用の文字列）
@@ -28,7 +28,7 @@ try:
     import serial
     import serial.tools.list_ports
 except ImportError:
-    print("pyserial がありません:  py -m pip install pyserial")
+    print("pyserial がありません:  uv sync --locked")
     sys.exit(1)
 
 PROMPT = b"ch> "
@@ -222,7 +222,7 @@ def main():
                     out(f"PNG 保存（{order}）: {pth}")
                 out("BE / LE のうち、色が正しい方を教えてください")
             except ImportError:
-                out("Pillow がないため PNG は作りません（py -m pip install pillow で作れます）")
+                out("Pillow がないため PNG は作りません（uv sync --locked で作れます）")
     except Exception as e:
         out(f"\nエラー: {e}")
     finally:

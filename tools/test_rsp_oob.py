@@ -9,6 +9,7 @@ from unittest.mock import patch
 import numpy as np
 
 import rsp1b_api
+import rsp1b_deviation as fm
 import rsp1b_oob_capture as capture
 
 assert capture.reference_gains(30.2e6, -30) == (3, 59)
@@ -44,7 +45,7 @@ def stream(dev, cb, ctx):
     if not cal:
         iq += 8192 * 10**(-65/20) * np.exp(-2j*np.pi*225000*t)
     i, q = (ffi.from_buffer("short[]", np.rint(a).astype(np.int16)) for a in (iq.real, iq.imag))
-    for num in range(40):
+    for num in range(19 if monitoring else 40):
         info.firstSampleNum = num * len(t)
         cb.StreamACbFn(i, q, info, len(t), 0, ctx)
     return 0
@@ -69,6 +70,17 @@ def run(*args):
 with tempfile.TemporaryDirectory() as tmp, patch.object(rsp1b_api, "load_api", return_value=(ffi, api)):
     ref = Path(tmp) / "cal.json"
     output = Path(tmp) / "capture.csv"
+    overload = False
+    monitoring = True
+    blocks = []
+    args = SimpleNamespace(sample_rate=fm.FS, fc_hz=145e6, tune_offset_hz=fm.OFFSET, rfgr=7,
+                           ifgr_db=59, fft_size=fm.N, averages=1, timeout_s=1)
+    def collect(block):
+        blocks.append(block)
+        return len(blocks) < 2
+    rsp1b_api.receive(args, monitor=collect)
+    assert len(blocks) == 2 and all(len(b) == fm.N for b in blocks)
+    monitoring = False
     overload = True
     try:
         run("--cal-out", "--output", ref)
@@ -88,3 +100,41 @@ with tempfile.TemporaryDirectory() as tmp, patch.object(rsp1b_api, "load_api", r
     run("--fc-hz", 145000000, "--calibration", ref, "--gain-delta-db", -3, "--path-loss-db", 70, "--output", measured)
     run("--fc-hz", 145000000, "--path-loss-db", 70, "--output", estimate)
     subprocess.run(["node", Path(__file__).with_suffix(".cjs"), output, measured, estimate], check=True)
+
+t = np.arange(fm.N) / fm.FS
+for offset, dev, expected in [(1234, 3500, "目標内"), (-520, 1750, "入力不足"), (200, 4500, "入力過大"), (0, 5300, "最大偏移超過")]:
+    iq = .1 * np.exp(2j*np.pi*(offset-fm.OFFSET)*t + 1j*dev/1000*np.sin(2*np.pi*1000*t))
+    center, measured = fm.measure(iq)
+    assert abs(center-offset) < 2 and abs(measured-dev) < 2
+    assert fm.judge(measured, 5000) == expected
+assert fm.judge(1750, 2500) == "目標内"
+for bad in [np.zeros(fm.N), blocks[0], iq*11, np.random.default_rng(1).normal(0,.01,fm.N),
+            .1*np.exp(-2j*np.pi*fm.OFFSET*t+3j*np.sin(2*np.pi*1500*t))]:
+    with np.testing.assert_raises(ValueError):
+        fm.measure(bad)
+print("FM deviation and streaming checks passed")
+
+# Exercise the same loopback endpoint as the measurement page, without a radio.
+import http.client
+import json
+from threading import Thread
+
+with fm.ThreadingHTTPServer(("127.0.0.1", 0), fm.Meter) as server:
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    def request(origin, hz):
+        conn = http.client.HTTPConnection(*server.server_address, timeout=3)
+        conn.request("POST", "/deviation", headers={"Origin":origin, "X-Frequency-Hz":hz})
+        response = conn.getresponse()
+        return response.status, response.read()
+    try:
+        origin = f"http://127.0.0.1:{server.server_port}"
+        assert request("https://example.org", "145000000")[0] == 403
+        assert request(origin, "150000000")[0] == 400
+        with patch.object(fm, "receive", lambda args, monitor: monitor(iq)):
+            status, data = request(origin, "145000000")
+            assert status == 200 and abs(json.loads(data)["dev"]-5300) < 2
+    finally:
+        server.shutdown()
+        thread.join()
+print("Local meter checks passed")

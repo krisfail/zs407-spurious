@@ -1,8 +1,9 @@
-"""Windows x64 SDRplay API 3.15 binding for finite RSP1B captures."""
+"""Windows x64 SDRplay API 3.15 binding for RSP1B captures."""
 from contextlib import ExitStack
 from pathlib import Path
 import re
 from threading import Event
+from queue import Empty, Queue
 
 import numpy as np
 from cffi import FFI
@@ -23,7 +24,7 @@ def load_api():
     return ffi, ffi.dlopen(str(root / "x64/sdrplay_api.dll"))
 
 
-def receive(args):
+def receive(args, monitor=None):
     ffi, api = load_api()
 
     def check(result):
@@ -65,6 +66,7 @@ def receive(args):
         skip = int(args.sample_rate * 0.1)
         samples = np.empty((skip + args.fft_size * args.averages, 2), dtype=np.int16)
         done = Event()
+        frames = Queue(maxsize=2) if monitor is not None else None
         errors = []
         pos = 0
         expected = None
@@ -84,12 +86,21 @@ def receive(args):
             if pos >= skip and (info.grChanged or info.rfChanged or info.fsChanged):
                 return fail("RSP1B settings changed during capture")
             expected = (info.firstSampleNum + size) & 0xffffffff
-            n = min(size, len(samples) - pos)
-            for col, src in enumerate((xi, xq)):
-                samples[pos:pos+n, col] = np.frombuffer(ffi.buffer(src, 2*n), dtype=np.int16)
-            pos += n
-            if pos == len(samples):
-                done.set()
+            offset = 0
+            while offset < size:
+                n = min(size - offset, len(samples) - pos)
+                for col, src in enumerate((xi, xq)):
+                    samples[pos:pos+n, col] = np.frombuffer(ffi.buffer(src + offset, 2*n), dtype=np.int16)
+                offset += n
+                pos += n
+                if pos == len(samples):
+                    if monitor is None:
+                        done.set()
+                        return
+                    if frames.full():
+                        return fail("deviation monitor cannot keep up")
+                    frames.put_nowait(samples[skip:].copy())
+                    pos = skip
 
         @ffi.callback("sdrplay_api_EventCallback_t", onerror=lambda *exc: fail(str(exc[1])))
         def event(kind, channel, data, ctx):
@@ -97,7 +108,7 @@ def receive(args):
                 gain = data.gainParams.currGain
                 if pos >= skip and gains and gain != gains[-1]:
                     fail("gain changed during measurement")
-                gains.append(gain)
+                gains[:] = [gain]
             elif kind == api.sdrplay_api_PowerOverloadChange:
                 check(api.sdrplay_api_Update(dev.dev, channel, api.sdrplay_api_Update_Ctrl_OverloadMsgAck, 0))
                 if data.powerOverloadParams.powerOverloadChangeType == api.sdrplay_api_Overload_Detected:
@@ -108,15 +119,27 @@ def receive(args):
         callbacks = ffi.new("sdrplay_api_CallbackFnsT *", [stream, ffi.NULL, event])
         check(api.sdrplay_api_Init(dev.dev, callbacks, ffi.NULL))
         try:
-            if not done.wait(args.timeout_s):
+            if monitor is None and not done.wait(args.timeout_s):
                 raise TimeoutError("RSP1B capture timed out")
             actual = (hw.fsFreq.fsHz, tuner.rfFreq.rfHz, tuner.gain.LNAstate, tuner.gain.gRdB, rx.ctrlParams.agc.enable)
             if actual != (args.sample_rate, args.fc_hz + args.tune_offset_hz, args.rfgr, args.ifgr_db, 0):
                 raise RuntimeError(f"RSP1B readback differs from requested settings: {actual}")
+            if monitor is not None:
+                while not done.is_set():
+                    try:
+                        block = frames.get(timeout=args.timeout_s)
+                    except Empty:
+                        if errors:
+                            break
+                        raise TimeoutError("RSP1B stream timed out") from None
+                    if not done.is_set() and monitor(block.astype(np.float32).view(np.complex64).ravel() / 32768) is False:
+                        break
             gain = gains[-1] if gains else tuner.gain.gainVals.curr
         finally:
             check(api.sdrplay_api_Uninit(dev.dev))
         if errors:
             raise RuntimeError(errors[0])
+        if monitor is not None:
+            return
         serial = ffi.string(dev.SerNo).decode("ascii")
         return samples[skip:].astype(np.float32).view(np.complex64).ravel() / 32768, serial, gain

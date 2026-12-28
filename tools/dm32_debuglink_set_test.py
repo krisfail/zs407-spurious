@@ -5,8 +5,8 @@ RadioFoundry 版 DM32 デバッグリンク 設定テスト（AIOC 経由、送�
 周波数・FM・出力を PC から設定し、GET_VIEW で読み戻して確認する。PTT は使わない。
 
 使い方（Windows）:
-    py dm32_debuglink_set_test.py --port COM5 --freq 145.000
-    py dm32_debuglink_set_test.py --port COM5 --freq 435.000
+    uv run --locked tools/dm32_debuglink_set_test.py --port COM5 --freq 145.000
+    uv run --locked tools/dm32_debuglink_set_test.py --port COM5 --freq 435.000
     オプション:
       --power max      最大出力（既定）。--power 0〜(段数-1) で段を指定
       --bw keep        バンド幅を変えない（既定）。narrow=12.5kHz / wide=25kHz
@@ -32,7 +32,7 @@ import time
 try:
     import serial
 except ImportError:
-    print("pyserial がありません:  py -m pip install pyserial")
+    print("pyserial がありません:  uv sync --locked")
     sys.exit(1)
 
 SYNC = b"\xA5\x5A"

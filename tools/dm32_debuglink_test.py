@@ -3,8 +3,8 @@
 RadioFoundry 版 DM32 デバッグリンク 疎通テスト（AIOC 経由、読み取りのみ・送信しない）
 
 使い方（Windows）:
-    py -m pip install pyserial
-    py dm32_debuglink_test.py --port COM5
+    uv sync --locked
+    uv run --locked tools/dm32_debuglink_test.py --port COM5
 
 内容:
     1. PING     (0x01) 送ったバイト列がそのまま返るか
@@ -27,7 +27,7 @@ import time
 try:
     import serial
 except ImportError:
-    print("pyserial がありません:  py -m pip install pyserial")
+    print("pyserial がありません:  uv sync --locked")
     sys.exit(1)
 
 SYNC = b"\xA5\x5A"

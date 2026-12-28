@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<title>成績書作成（保存フォルダから）— スプリアス測定支援</title>
+<title>成績書と基本保証の書類作成 — スプリアス測定支援</title>
 <style>
   body { font-family: "Yu Gothic UI", "Yu Gothic", Meiryo, sans-serif; margin: 0 auto; padding: 12px 16px; max-width: 960px; background: #f7f7f7; color: #222; }
   h1 { font-size: 20px; margin: 4px 0 10px; }
@@ -21,10 +21,23 @@
   .warn { background: #fff3cd; color: #7a5a00; }
   .note { font-size: 13px; color: #555; }
   .preview { max-width: 100%; border: 1px solid #999; margin-top: 8px; display: block; }
+  #paper .fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:8px; margin:10px 0 }
+  #paper .fields input:not([type=checkbox]), #paper select {display:block;box-sizing:border-box;width:100%}
+  #paper fieldset {margin:12px 0; min-width:0}
+  #paper li {margin:5px 0}
+  #paper output {display:block;color:#924510}
+  #diagram p {white-space:pre-wrap}
+  #diagram div {display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:20px 0;break-inside:avoid}
+  #diagram span {border:1.5px solid;padding:10px;max-width:42%}
+  @media print {
+    body:has(#diagram:not([hidden])) > :not(#diagram) {display:none!important}
+    #diagram {border:none;color:black;overflow-wrap:anywhere}
+  }
 </style>
 </head>
 <body>
-<h1>成績書作成（保存フォルダから）— スプリアス測定支援 <span id="verText"></span></h1>
+<h1>成績書と基本保証の書類作成 — スプリアス測定支援 <span id="verText"></span></h1>
+<p><a href="#paper">基本保証の書面申込・送信機系統図へ</a>（測定データなしでも使えます）</p>
 <p class="note">測定アプリ（spurious_measure.html）が保存した測定 CSV と画像から、成績書（PDF・Word・CSV）を作ります。測定器・AIOC は使いません。判定は測定時の各点の判定（CSV の point_status）をそのまま使い、代表点と注記だけを今の決まりで選び直します。<span id="browserStatus"></span></p>
 
 <section>
@@ -61,17 +74,91 @@
 <section>
   <h2>4. 成績書の作成</h2>
   <div style="margin-bottom:6px">成績書に載せる帯域外：<select id="selOobReport"><option value="auto" selected>自動（結果の良い方を載せる）</option><option value="all">測った帯域をすべて載せる</option><option value="144MHz">144MHz帯だけ載せる（430MHz帯は省略）</option><option value="430MHz">430MHz帯だけ載せる（144MHz帯は省略）</option></select>（外した帯域は成績書に「省略」と書きます。測定 CSV は変えません）　<label><input type="checkbox" id="chkZoomReport">拡大画面を載せる</label></div>
+  <label><input type="checkbox" id="chkRepresentative">F7W などを代表して F3E で測定した旨を成績書に記載する</label><br>
   <button id="btnReport" class="go" disabled>成績書（PDF・Word）を作成</button>
   <span id="reportStatus"></span>
   <div id="previewPages"></div>
 </section>
+
+<section id="paper">
+  <h2>5. 基本保証の書面申込</h2>
+  <p>個人局の開局・変更用です。<a href="https://www.jard.or.jp/warranty/kihondoc/index.html" target="_blank" rel="noopener">JARD の書面申込手順と記載例</a>を確認してください。電子申請には使えません。</p>
+  <form id="paperForm" method="post" autocomplete="off">
+    <div class="fields">
+      <label>手続き<select name="kind"><option value="open">開局</option><option value="change">変更</option></select></label>
+      <label>局の区分<select name="station"><option value="mobile">移動する局</option><option value="fixed">移動しない局</option></select></label>
+      <label id="certRow" hidden><input type="checkbox" name="cert">免許事項証明書を希望</label>
+      <label><input type="checkbox" name="secondary">2400・5600 MHz 帯を使用</label>
+    </div>
+    <details open><summary>申請者と連絡先</summary>
+      <div class="fields">
+        <label>姓<input name="family"></label><label>名<input name="given"></label>
+        <label>セイ<input name="kana1"></label><label>メイ<input name="kana2"></label>
+        <label>郵便番号<input name="postal" inputmode="numeric" pattern="[0-9]{3}-?[0-9]{4}" placeholder="123-4567"></label>
+        <label>住所<input name="address"></label><label>建物名など<input name="building"></label>
+        <label>電話番号<input name="tel" type="tel"></label><label>メールアドレス<input name="email" type="email"></label>
+        <label id="callRow" hidden>呼出符号<input name="call"></label>
+      </div>
+    </details>
+    <p>送信機ごとに銘板・仕様書を確認してください。測定周波数や測定時の出力から申請値は推定しません。</p>
+    <div id="transmitters"></div>
+    <button type="button" id="newTx">送信機を追加</button>
+    <p id="paperCount"></p>
+    <p class="note">変更時は対象の送信機番号を入力してください。申請者を連絡先にも転記します。</p>
+    <h3>そろえる書類・郵送前の確認</h3>
+    <ul id="requiredDocs"></ul>
+    <p><a href="https://www.jard.or.jp/warranty/kihondata/Handling%20of%20custom-built%20or%20non-listed%20transmitters.pdf" target="_blank" rel="noopener">非掲載機の取扱い</a>　<a href="https://www.jard.or.jp/warranty/kihondata/program.xlsx">簡易な適合確認プログラム</a>　<a href="https://www.jard.or.jp/warranty/kihondata/secondary_business_example.pdf" target="_blank" rel="noopener">二次業務の記載例</a></p>
+    <p id="safetyForm" hidden>移動しない局は<a href="https://www.tele.soumu.go.jp/j/others/amateur/confirmation/safety/" target="_blank" rel="noopener">総務省の安全施設の案内</a>から条件に合う様式を選び、別途記入します。</p>
+    <p id="secondaryForm" hidden><a href="https://www.tele.soumu.go.jp/j/others/amateur/confirmation/secondary/" target="_blank" rel="noopener">二次業務の確認書</a>は別途記入します。</p>
+    <p>下のリンクから公式原本を保存し、編集前のファイルをまとめて選びます。入力した項目を原本のコピーに転記します。原本と入力内容はブラウザ内で処理します。</p>
+    <div id="originals"></div>
+    <p><input type="file" id="paperFiles" accept=".xlsx,.docx" multiple aria-label="公式原本">
+    <button class="go" type="submit">記入済みの下書きを ZIP で保存</button></p>
+    <output role="status" id="paperStatus"></output>
+    <p class="note">保存後に Excel・Word で開き、日付、宛先、免許番号、資格、局の区分、変更箇所、保証対象、安全施設、署名などを記入してください。印刷プレビューで黒字・文字切れ・ページ割りを確認します。入力した個人情報はアプリに保存しません。下書き ZIP と展開先の管理にご注意ください。</p>
+  </form>
+  <template id="txFields">
+    <fieldset>
+      <legend>送信機</legend>
+      <button type="button" data-copy>上で選んだ機種名・製造番号を転記</button>
+      <button type="button" data-remove>この送信機を外す</button>
+      <div class="fields">
+        <label>送信機番号<input name="num" type="number" min="1" max="999" required></label>
+        <label hidden>変更区分<select name="action"><option value="">選択</option><option>増設</option><option>取替</option><option>変更</option></select></label>
+        <label>名称・型式<input name="model" required></label><label>製造番号<input name="serial"></label>
+        <label>技適番号または JARL 登録番号<input name="approval"></label>
+        <label>電波型式と周波数範囲<input name="emission"></label>
+        <label>変調方式コード<input name="modcode"></label>
+        <label>終段素子名<input name="pa"></label><label>個数<input name="count" type="number" min="1"></label>
+        <label>電圧 [V]<input name="volts" type="number" min="0" step="any"></label>
+        <label>定格出力 [W]<input name="rated" type="number" min="0" step="any"></label>
+        <label>機器の区分<select name="category">
+          <option value="">未確認</option><option value="listed">リスト掲載機</option>
+          <option value="built">自作機</option><option value="kit">キット</option>
+          <option value="maker">非掲載のメーカー製（区分②）</option><option value="modified">定格出力の改造機</option>
+          <option value="vtx">FPV 用 VTX</option><option value="other">その他</option>
+        </select></label>
+        <label><input type="checkbox" name="pledge">オフバンド送信可能（DMR 等）</label>
+        <label hidden>本体に設定した送信周波数の範囲<input name="limits"></label>
+      </div>
+      <details><summary>送信機系統図を作成</summary>
+        <p>回路図をもとに、信号の流れに沿って各段の機能、素子名、周波数などを「→」で区切ります。分岐や局部発振器は接続先を明記して別の行に入力します。</p>
+        <label>信号経路<textarea name="paths" rows="3" placeholder="マイク → 変調器 → 励振段 → 終段 → LPF → 空中線"></textarea></label>
+        <label>発振・逓倍・フィルタ・設計上の補足<textarea name="remarks" rows="2"></textarea></label>
+        <button type="button" data-print>系統図を印刷・PDF 保存</button>
+        <span class="note">メーカー・販売者発行の図面が指定されている場合は原図を添付してください。</span>
+      </details>
+    </fieldset>
+  </template>
+</section>
+<section id="diagram" hidden></section>
 
 <section>
   <h2>ログ</h2>
   <textarea id="log" rows="8" readonly></textarea>
 </section>
 
-<footer class="note">総務省及びJARDの資料に基づきプログラムを作成しています。本ソフトウェアは無保証です。使用による損害について作者は責任を負いません（MIT License、Copyright (c) 2026 JA2IZU）。成績書は、保証認定に適合することを保証するものではありません。</footer>
+<footer class="note">本ソフトウェアは無保証です。使用による損害について作者は責任を負いません（MIT License、Copyright (c) 2026 JA2IZU）。成績書は、保証認定に適合することを保証するものではありません。</footer>
 
 <!-- 1 つ目の script：spurious_measure.html v0.8.4 の script をそのまま写したもの（最後の init() の呼び出しだけ除く）。spurious_measure.html を直したら、ここも同じものに置き換えてください。 -->
 <script>
@@ -89,7 +176,7 @@
  *       本体のスプリアス除去 spurRemoval（v0.5.8）、送信時間 tx など
  *   vi では :/^const PRESETS  :/^const LIMITS  :/^const CONFIG  で各定義の先頭に移動できます
  * ===================================================================== */
-const APP_VERSION = '0.8.4-rsp1b.2';   // v0.8.4：QUICK_GUIDE のコツ欄に安全チェックの注意を追加（文書のみ。ユーザー指定 2026-12-20）。   // v0.8.3：ZS407 入力が絶対最大を超えるときは全機種で測定を止める、外付けATT の選択肢を 30/40/50/60 の順に（ユーザー指定 2026-12-20）。   // v0.8.2：空中線電力 50W まで・外付けATT 50/60dB、内部ATT 初期値 23dB（ユーザー指定 2026-12-20）。   // v0.8.1：画面・文書のアプリ名から JARD を外す、保存フォルダ名の変更、DM36（RadioFoundry）を追加（ユーザー指定 2026-12-20）。   // v0.8.0：スプリアス領域は提出する全域画面だけで判定（ユーザー指定 2026-12-19）。v0.7.1：1kHz 注入（スプリアス領域の変調）の確定を版で示すため、v0.6.7 から番号だけ変更（ユーザー指定 2026-12-18）
+const APP_VERSION = '0.8.4-rsp1b.3';
 
 // ZS407 シリアル通信・コマンド設定（2026-12-14 実機 ZS407/ZS405 で version/info/rbw/scan/capture の応答を確認）
 const CONFIG = {
@@ -102,15 +189,15 @@ const CONFIG = {
   },
   maxPointsPerScan: 450,       // Ultra系の最大点数（ZS407 実機で 450 点取得を確認）
   scanOutmask: 3,              // 出力は「周波数 値 0.0」の3列（実機で確認。先頭2列を使用）
-  internalAttenuate: 23,       // 内蔵アッテネータ初期値 [dB]（auto は内部反射が出るため固定。ユーザー指定 2026-12-14）。v0.8.2：25 → 23（ユーザー指定 2026-12-20）
+  internalAttenuate: 23,       // 内蔵アッテネータ初期値 [dB]（auto は内部反射が出るため固定）。v0.8.2：25 → 23
   internalAttenuateMin: 0,     // 設定できる範囲（ZS407 実機で 20/25/28/30dB を使用。2026-12-15）
   internalAttenuateMax: 30,
-  internalAttenuateWarnBelow: 20, // これ未満は警告（ユーザー指定：少なくとも 20dB 必要）
+  internalAttenuateWarnBelow: 20, // これ未満は警告（少なくとも 20dB 必要）
   options: {                   // 測定方式の切り替え（画面のチェックボックス）。RBW を途中で変える方式が規定上認められるかは未確認
     rbwAbove1G: { rbwKHz: 300, stepHz: 300e3 },              // 1GHz超の区間の RBW（オフ時は PRESETS の値）
     near: { halfSpanHz: 1e6, rbwKHz: 10, points: 401 },      // 搬送波付近の別掃引 fc±halfSpan（2.5BN 以内は除外）
     harm: { halfSpanHz: 200e3, rbwKHz: 10, points: 101 },    // 高調波 n×fc ±halfSpan の測り直し（n=2 から範囲上限まで）
-    defaults: { rbw300: true, near: true, harm: false, known: true, screen: true, segmented: false }  // v0.5.0：チェックボックスの初期値（ユーザー了承）。known は v0.5.2。screen は v0.5.7（ユーザー指定 2026-12-15）。帯域内除外は v0.5.8 で削除（ユーザー指定）。帯域外を測る帯域の初期値は CONFIG.oobBands（v0.5.33）
+    defaults: { rbw300: true, near: true, harm: false, known: true, screen: true, segmented: false }  // チェックボックスの初期値。known は v0.5.2。screen は v0.5.7。帯域内除外は v0.5.8 で削除。帯域外を測る帯域の初期値は CONFIG.oobBands（v0.5.33）
   },
   commands: {                  // {xxx} は置換される
     version: 'version',
@@ -121,7 +208,7 @@ const CONFIG = {
     sweepStop: 'sweep stop {hz}',
     resume: 'resume',
     capture: 'capture',
-    // v0.5.7：画面方式（tinySA FW v1.4-354 = コミット d17726a のソースで確認：main.c sweep 2202行・waitscan 595行・data 943行・frequencies 2559行・marker 2429行）
+    // 画面方式（tinySA FW v1.4-354 = コミット d17726a のソースで確認：main.c sweep 2202行・waitscan 595行・data 943行・frequencies 2559行・marker 2429行）
     screenSweep: 'sweep {start} {stop} {points}',
     waitscan: 'waitscan 1',
     frequencies: 'frequencies',
@@ -130,29 +217,29 @@ const CONFIG = {
     markerSet: 'marker {n} {hz}',
     markerRead: 'marker {n}',
     markerPeak: 'marker 1 peak',
-    // v0.5.8：FW main.c 2486〜2498行で確認。delta 1 = マーカー1との差（dBc）表示、delta off = 絶対値表示
+    // FW main.c 2486〜2498行で確認。delta 1 = マーカー1との差（dBc）表示、delta off = 絶対値表示
     markerDelta: 'marker {n} delta 1',
     markerAbs: 'marker {n} delta off',
-    // v0.5.8：本体のスプリアス除去（FW sa_cmd.c 233行 spur off|on|auto）
+    // 本体のスプリアス除去（FW sa_cmd.c 233行 spur off|on|auto）
     spur: 'spur {mode}',
-    // v0.5.9：画面に補正後の値を表示（FW sa_cmd.c 474行 ext_gain、main.c 2343行 trace reflevel/scale）
+    // 画面に補正後の値を表示（FW sa_cmd.c 474行 ext_gain、main.c 2343行 trace reflevel/scale）
     extGain: 'ext_gain {db}',
     refLevel: 'trace reflevel {v}',
     scale: 'trace scale {v}'
   },
-  // v0.6.1：画面・成績書は「フィルタ」と呼ぶ。CSV の列名 lpf とファイル名の _LPF / _noLPF は互換のため残し、その意味を CSV に書く（ユーザー指定 2026-12-17）
+  // 画面・成績書は「フィルタ」と呼ぶ。CSV の列名 lpf とファイル名の _LPF / _noLPF は互換のため残し、その意味を CSV に書く
   lpfNote: 'lpf（列名）とファイル名の _LPF / _noLPF は、LPF に限らずフィルタ全般（LPF / BPF / BSF / HPF / 複合）の装着の有無を表します（v0.5.37 までの名前を互換のため残しています）',
-  // v0.6.3：スプリアス領域の変調（ユーザー指定 2026-12-18）。帯域外の画面が終わってから PC で 1kHz の音を出し、無線機のマイク入力に入れて変調する。
-  //   帯域外は無変調のまま（送信の確認・搬送波の基準も音を出す前に測る）。周波数偏移は測らない（成績書に注記）。出力先は AIOC を推奨（選択可）
+  // 帯域外は無変調。スプリアス領域だけマイク入力に変調信号を送る。
+  //   帯域外は無変調のまま（送信の確認・搬送波の基準も音を出す前に測る）。出力先は AIOC を推奨（選択可）
   modulation: {
-    enabledDefault: true,      // チェック「スプリアス領域は 1kHz で変調する」の初期値
-    toneHz: 1000,              // 正弦波のみ（擬似音声は使わない。ユーザー指定）
-    gainDefault: 0.3,          // 音量（0〜1）の初期値。別の受信機で聞きながら合わせる
+    enabledDefault: true,      // スプリアス領域の変調の初期値
+    toneHz: 1000,              // 正弦波のみ（擬似音声は使わない）
+    gainDefault: 0.3,          // 音量（0〜1）の初期値
     testS: 3,                  // 「変調音テスト」で鳴らす秒数
     storageKey: 'jard_spur_mod',   // チェック・音量をこのブラウザに覚えておく
     aiocMatch: /AIOC|All.?In.?One/i   // 出力先の一覧で AIOC を探す（見つかれば初期の選択にする）
   },
-  // v0.5.36：ボタンの横に出す所要時間の目安（大まか。ユーザー指定 2026-12-17）。実機で測り直したら、ここを直してください
+  // ボタンの横に出す所要時間の目安（大まか）。実機で測り直したら、ここを直してください
   //   測定：送信している時間（帯域外 RBW 0.2kHz・拡大画面を含む見込み。実機では未確認）。この後に休止 30 秒
   //   ベースライン：3 回掃引（キャプチャなし）。送信なしでは掃引が短くなることがあるため、これより短く済む可能性あり
   //   掃引時間テスト：フル（全区間を 1 回ずつ）
@@ -162,32 +249,31 @@ const CONFIG = {
     sweepTest: '目安（フル）：144MHz帯 約1分半、430MHz帯 約2分半'
   },
   report: {
-    jpegQuality: 0.92,   // v0.5.9：成績書 PDF（A4 縦 1 ページの画像。文字は選択できない）
-    docx: true,          // v0.5.10：同じ内容の Word（.docx）も作る（外部ライブラリなし。文字を直せる。ページの区切りは Word が決める）
-    docxFont: '游ゴシック',   // v0.5.10：Word の字体（入っていない PC では Word が別の字体に置き換える）
-    // v0.5.10：ケーブル損失の欄が 0 のときの表記（ユーザー指定 2026-12-15：RG316 10cm＋20cm、損失は無視できると判断）
-    oobOmitText: '省略',       // v0.5.35：成績書を作るときに外した帯域の帯域外の表記（測定データは測定 CSV に残る。ユーザー指定 2026-12-17）
-    cableOmittedText: '通過形電力計及び同軸ケーブルの損失は、電力比での測定かつ軽微なため、補正していません。',   // v0.5.26：文面をユーザー指定の文に変更（2026-12-16）
-    cableOmittedTextNoMeter: '同軸ケーブルの損失は、電力比での測定かつ軽微なため、補正していません。',   // v0.5.30：電力計を使わなかったときの文（ユーザー了承 2026-12-17）
-    meterUsedStorageKey: 'jard_spur_meter_used',   // v0.5.30：「通過形電力計を使用した」の状態をブラウザ（localStorage）に覚えておくキー
-    operatorStorageKey: 'jard_spur_operator',   // v0.5.10：測定者の名前をブラウザ（localStorage）に覚えておくキー
-    // v0.5.18：見なし合格の点があるとき成績書に載せる 1 文（点数・周波数の内訳は載せず、測定 CSV の point_status とアプリ画面に残す。ユーザー指定 2026-12-15）
-    excludedMaxList: 3,        // v0.8.0：成績書の「除外・判定不可とした点」に 1 行あたり載せる点の数（残りは点数と範囲）
-    deemedNote: '測定器内部で発生する信号やWi-Fiなどの外来信号は、送信なしの測定や減衰器の設定を変えた比較により、評価から除外しています。'   // v0.5.19：文面をユーザー指定の文に変更（外来信号も含む）
-    ,modulationNotes: [   // v0.6.3：スプリアス領域を変調した測定があるときに注記に載せる（v0.6.6 から 1 行）
+    jpegQuality: 0.92,   // 成績書 PDF（A4 縦 1 ページの画像。文字は選択できない）
+    docx: true,          // 同じ内容の Word（.docx）も作る（外部ライブラリなし。文字を直せる。ページの区切りは Word が決める）
+    docxFont: '游ゴシック',   // Word の字体（入っていない PC では Word が別の字体に置き換える）
+    // ケーブル損失の欄が 0 のときの表記（RG316 10cm＋20cm、損失は無視できると判断）
+    oobOmitText: '省略',       // 成績書を作るときに外した帯域の帯域外の表記（測定データは測定 CSV に残る）
+    cableOmittedText: 'tinySA の測定経路では電力計・ケーブルの損失を 0 dB として計算しました。',
+    cableOmittedTextNoMeter: 'tinySA のケーブル損失は 0 dB として計算しました。',   // 電力計を使わなかったときの文
+    meterUsedStorageKey: 'jard_spur_meter_used',   // 「通過形電力計を使用した」の状態をブラウザ（localStorage）に覚えておくキー
+    operatorStorageKey: 'jard_spur_operator',   // 測定者の名前をブラウザ（localStorage）に覚えておくキー
+    // 見なし合格の点があるとき成績書に載せる 1 文（点数・周波数の内訳は載せず、測定 CSV の point_status とアプリ画面に残す）
+    excludedMaxList: 3,        // 成績書の「除外・判定不可とした点」に 1 行あたり載せる点の数（残りは点数と範囲）
+    deemedNote: '測定器内部で発生する信号やWi-Fiなどの外来信号は、送信なしの測定や減衰器の設定を変えた比較により、評価から除外しています。'
+    ,modulationNotes: [   // スプリアス領域を変調した測定があるときに注記に載せる（v0.6.6 から 1 行）
       'スプリアス領域は、成績書の変調欄に記載した音声信号を PC から無線機のマイク入力に入れ、変調をかけて測定しています（帯域外は無変調）。'
-      // v0.6.6：2 文目「周波数偏移の測定は困難なため…」を削除（ユーザー指定 2026-12-18）
     ]
-    ,modeNote: 'F7Wなどの各変調方式を代表してF3Eで測定しています。'   // v0.6.4：変調の有無にかかわらず、成績書の注記に毎回載せる（ユーザー指定 2026-12-18）
-    ,markerNote: '帯域外の画面のマーカー1は搬送波のピーク、2・3は判定範囲の内側の境目の目安、4は判定範囲で最も高い点です（判定は全点で行っています）。'   // v0.6.3
-    ,methodNote: '判定方法：搬送波レベルを基準に、測定した全点を規格限度値と比べ、1点でも超えた場合は不適合としています。表には各領域で最も高い点を記載しています。'   // v0.5.21：成績書の注記に 1 回だけ載せる判定方法の説明（ユーザー指定 2026-12-16、案1）
+    ,modeNote: '測定対象は FM（F3E）です。他の電波型式での測定結果は含みません。'
+    ,markerNote: '帯域外の画面のマーカー1は搬送波のピーク、2・3は判定範囲の内側の境目の目安、4は判定範囲で最も高い点です（判定は全点で行っています）。'
+    ,methodNote: '各領域の判定対象点を表の限度値と比較し、最大値を記載しました。除外点と判定できなかった範囲は注記と測定 CSV を参照してください。'   // 成績書の注記に 1 回だけ載せる判定方法の説明
   },
-  // v0.5.15：機材の設定ファイル（ユーザー指定 2026-12-15）。保存先フォルダ（「保存先フォルダを選択」で選んだフォルダ）に置く。
+  // 機材の設定ファイル。保存先フォルダ（「保存先フォルダを選択」で選んだフォルダ）に置く。
   // 無いときは下のひな形で作る。画面で編集して保存できる。成績書の測定条件（機材）に、値のある項目だけ載せる
-  folderMemory: { key: 'rootDir' },   // v0.5.16：保存先フォルダを覚える IndexedDB（DB jard_spur、ストア kv）のキー
+  folderMemory: { key: 'rootDir' },   // 保存先フォルダを覚える IndexedDB（DB jard_spur、ストア kv）のキー
   equipment: {
     fileName: 'equipment.ini',
-    template: [   // v0.6.1：フィルタの欄・選択肢の前のコメント・基本の接続（ユーザー指定 2026-12-17）。行の途中の ; はコメントにならない（値の一部になる）
+    template: [   // フィルタの欄・選択肢の前のコメント・基本の接続。行の途中の ; はコメントにならない（値の一部になる）
       '; 測定に使う機材（UTF-8）。[セクション名] が機材の役割、名称=… などの行が内容です。',
       '; 値が空の項目は成績書に載せません。行頭が ; または # の行はコメントです。',
       '; 説明は行の先頭に ; を付けて別の行に書いてください（値の後ろに書くと、成績書にそのまま載ります）。',
@@ -207,10 +293,10 @@ const CONFIG = {
       '備考=',
       '',
       '[同軸ケーブル]',
-      '名称=短ケーブル2本',   // v0.5.26：長さは書かない（ユーザー指定 2026-12-16）
+      '名称=短ケーブル2本',   // 長さは書かない
       '備考=',
       '',
-      '[フィルタ（144MHz帯）]',   // v0.6.1：成績書の測定がフィルタなしの帯域の欄は載せない（equipSkipFor）
+      '[フィルタ（144MHz帯）]',   // 成績書の測定がフィルタなしの帯域の欄は載せない（equipSkipFor）
       '; 種類：LPF / BPF / BSF / HPF / 複合 のどれか（例：BSF（2倍波））',
       '種類=',
       '名称=',
@@ -228,7 +314,7 @@ const CONFIG = {
       ''
     ].join('\r\n')
   },
-  // v0.5.9：画面に補正後の値（外付けATT＋ケーブル損失を足した値）を表示する（ユーザー指定 2026-12-15）。
+  // 画面に補正後の値（外付けATT＋ケーブル損失を足した値）を表示する。
   // 本体に ext_gain −(外付けATT＋ケーブル損失) を送る。FW のソース（sa_core.c 3834行）では scan・data の値も補正後になるため、
   // アプリは受け取った値に ext_gain を足して入力端子の値に戻してから使う（二重に補正しない）。実際に値が変わったかは、
   // 送信前に check の範囲の雑音を ext_gain 0 と設定値で測り比べて確かめ、想定どおりでなければ ext_gain を 0 に戻して従来どおり測る。
@@ -239,15 +325,15 @@ const CONFIG = {
     refLevel: true,            // 画面の基準レベルを固定（自動のままだと補正後の値が画面からはみ出すおそれ）。値 = 10dB 単位で「空中線電力 + 3dB」以上
     scaleDb: 10                // 1 目盛 [dB]
   },
-  // v0.5.8：本体のスプリアス除去（ユーザー指定 2026-12-15）。ZS407 の fc−625kHz は測定器起因と確認（2026-12-15 実機：搬送波の約1/3 の幅、ATT で dBc が変わる、spur on で消える）。
+  // 本体のスプリアス除去。ZS407 の fc−625kHz は測定器起因と確認（2026-12-15 実機：搬送波の約1/3 の幅、ATT で dBc が変わる、spur on で消える）。
   // spur on は掃引時間が約2倍（FW sa_core.c 868行）なので、搬送波付近の画面（とその点のピンポイント再スキャン）だけ on。144MHz帯では auto は off と同じ動作（実機・FW sa_core.c 487行）
   spurRemoval: {
     default: 'auto',           // 上記以外の画面・掃引（本体の初期状態 Spur: AUTO に合わせる）
     near: 'on'                 // 搬送波付近（fc±1MHz）の画面・掃引
   },
-  // v0.5.7：帯域外を測るバンド（ユーザー指定 2026-12-15）。v0.5.33：画面の選択「帯域外を測る帯域」（144MHz帯だけ／430MHz帯だけ／両方）の初期値（ユーザー指定 2026-12-17）
-  oobBands: ['144MHz', '430MHz'],   // v0.5.34：初期値を「両方」に（ユーザー指定 2026-12-17）
-  // v0.5.7：画面方式（ユーザー指定 2026-12-15）。画面の掃引（最大 450 点）を waitscan で 1 回最後まで行い、その画面のデータ（data 2）で判定し、同じ画面を capture する。
+  // 帯域外を測るバンド。v0.5.33：画面の選択「帯域外を測る帯域」（144MHz帯だけ／430MHz帯だけ／両方）の初期値
+  oobBands: ['144MHz', '430MHz'],   // 初期値を「両方」に
+  // 画面方式。画面の掃引（最大 450 点）を waitscan で 1 回最後まで行い、その画面のデータ（data 2）で判定し、同じ画面を capture する。
   // capture・sweep・rbw などのコマンドは走っている掃引を中断し、画面は掃引が最後まで終わったときだけ描き直される（FW main.c 3304行・368行付近）ため、waitscan で完了を待つ。
   // fc や高調波（n×fc）がちょうど点に乗るように、点の間隔を「fc ÷ 整数」にする（FW の点の周波数は span/(点数−1) の端数を 1Hz 以内で配分：main.c 1937行）
   screen: {
@@ -256,17 +342,17 @@ const CONFIG = {
     markerSettleMs: 500,       // マーカー設定から capture までの待ち（描き直し待ち。推測値）
     maxMarkers: 8,             // ZS407 系のマーカー数（FW nanovna.h MARKER_COUNT）
     retries: 1,                // データ（450 点）が揃わないときの取り直し回数
-    oobMarkersBn: [0, -0.5, 0.5],   // 帯域外の画面のマーカー位置（fc からの BN の倍数）：fc と fc±BN/2（ユーザー指定 2026-12-15）。この位置は点に乗せる
+    oobMarkersBn: [0, -0.5, 0.5],   // 帯域外の画面のマーカー位置（fc からの BN の倍数）：fc と fc±BN/2。この位置は点に乗せる
     nearWiden: 1.01,           // 搬送波付近の画面を少し広げる倍率（広い画面の除外範囲 fc±halfSpan とのすき間をなくすため）
-    harmonicMarkers: true,     // fc を含むスプリアスの画面で、fc と高調波（n×fc）を点に乗せてマーカーを置く（ユーザー指定 2026-12-15）
-    // v0.5.9：スプリアス領域を全域 1 画面で掃引・判定（RBW 100kHz。ユーザー了承 2026-12-15）。
+    harmonicMarkers: true,     // fc を含むスプリアスの画面で、fc と高調波（n×fc）を点に乗せてマーカーを置く
+    // スプリアス領域を全域 1 画面で掃引・判定（RBW 100kHz）。
     // チェック「区間ごとの画面（表6の RBW）」がオンのときは PRESETS の区間ごとの画面（v0.5.8 まで）
     fullRange: { rbwKHz: 100, '144MHz': { startHz: 100e3, stopHz: 1.5e9 }, '430MHz': { startHz: 30e6, stopHz: 3e9 } },
-    submitScreens: { oob: 'oob', spur1: 'spur', zoom: 'zoom' },   // v0.5.9：提出用に _submit_<名前>.png でも保存する画面（全域 1 画面のときの spur1）。v0.5.34：拡大画面 zoom
-    // v0.5.34：スプリアスの拡大画面（ユーザー了承 2026-12-17）。全域 1 画面のあと、同じ送信の中で、成績書の代表点（判定した点の最大。搬送波付近の画面は除く）を中心に
+    submitScreens: { oob: 'oob', spur1: 'spur', zoom: 'zoom' },   // 提出用に _submit_<名前>.png でも保存する画面（全域 1 画面のときの spur1）。v0.5.34：拡大画面 zoom
+    // スプリアスの拡大画面。全域 1 画面のあと、同じ送信の中で、成績書の代表点（判定した点の最大。搬送波付近の画面は除く）を中心に
     // SPAN spanHz・全域の画面と同じ RBW・450 点で掃引・撮影し、その点も判定に入れる。全域 1 画面のときだけ（区間ごとの画面では撮らない）
     zoom: { enabled: true, spanHz: 20e6 },
-    oobWorstMarker: true,      // v0.5.34：帯域外の画面に、判定範囲（BN/2〜2.5BN）で最も高い点のマーカーを足す。マーカー1は fc の代わりに搬送波のピークの点（ユーザー了承 2026-12-17）
+    oobWorstMarker: true,      // 帯域外の画面に、判定範囲（BN/2〜2.5BN）で最も高い点のマーカーを足す。マーカー1は fc の代わりに搬送波のピークの点
     captureRetries: 1          // capture のデータ長が合わないときの取り直し回数（実機で 51 バイト不足の事例あり）
   },
   capture: {
@@ -278,8 +364,8 @@ const CONFIG = {
   safety: {
     absMaxInputDbm: 6,         // ZS407 絶対最大入力（メーカー販売ページ記載値）
     recommendedMaxInputDbm: 0, // 推奨最大入力（同上、内部ATT自動時）。v0.5.1 から内蔵ATT固定のため判定には使わない
-    inputWarnDbm: 3,           // v0.5.1：入力端子のレベルがこれを超えたら注意（絶対最大 6dBm − 余裕 3dB。搬送波は測定ごとに約 2dB ばらついたため）
-    maxPowerW: 50              // 本アプリで扱う最大出力（ユーザー指定）。v0.8.2：10 → 50（判定値の表 LIMITS の上限。10W を超える無線機は外付けATT を 50/60dB に。ユーザー指定 2026-12-20）
+    inputWarnDbm: 3,           // 入力端子のレベルがこれを超えたら注意（絶対最大 6dBm − 余裕 3dB。搬送波は測定ごとに約 2dB ばらついたため）
+    maxPowerW: 50              // 本アプリで扱う最大出力。v0.8.2：10 → 50（判定値の表 LIMITS の上限。10W を超える無線機は外付けATT を 50/60dB に）
   },
   tinysaUsbFilters: [          // 接続時のポート選択に出す tinySA の USB ID
     { usbVendorId: 0x0483, usbProductId: 0x5740 },  // ZS407 FW v1.4-236・ZS405 FW v1.4-224 で確認
@@ -288,62 +374,62 @@ const CONFIG = {
   scanRetry: 1,                // 点数不足時の再掃引回数
   scanRepair: { passes: 2, minPoints: 11 }, // 再掃引後も欠けた点だけを取り直す回数と、取り直し1回の最小点数
   baseline: {
-    marginDb: 3,               // 超過点がベースライン＋この値以内なら「判定不可」（ユーザー了承の仮値）
-    sweeps: 3,                 // v0.5.0：ベースラインを掃引する回数（各点の最大値を使う）
-    maxAgeDays: 7,             // v0.5.5：これより古いベースラインは「取り直し推奨」と表示（ユーザー了承。日による変化は未確認）
-    neighborPts: 2,            // v0.5.0：さらに前後この点数の最大値をとる（上側の包絡線）
-    floorRule: true,           // v0.5.0：包絡線（補正後）が基準値以上の点は「判定不可（測定器の下限が基準値以上）」
-    floorLowersJudgement: false  // v0.5.8：その点（unk_floor）は点の判定だけ判定不可にし、総合判定は下げない（ユーザー指定 2026-12-15）。総合判定に範囲を注記
+    marginDb: 3,               // 超過点がベースライン＋この値以内なら「判定不可」（暫定値）
+    sweeps: 3,                 // ベースラインを掃引する回数（各点の最大値を使う）
+    maxAgeDays: 7,             // これより古いベースラインは「取り直し推奨」と表示（日による変化は未確認）
+    neighborPts: 2,            // さらに前後この点数の最大値をとる（上側の包絡線）
+    floorRule: true,           // 包絡線（補正後）が基準値以上の点は「判定不可（測定器の下限が基準値以上）」
+    floorLowersJudgement: false  // その点（unk_floor）は点の判定だけ判定不可にし、総合判定は下げない。総合判定に範囲を注記
   },
   tx: {
-    maxTxS: 170,               // 連続送信の上限。超えたら PTT OFF・測定中止（自動PTT時）。v0.5.13：90 → 170（430MHz帯の全域 1 画面の掃引が 111.7 秒のため。無線機の TOT 180 秒より手前。ユーザー了承 2026-12-15）
+    maxTxS: 170,               // 連続送信の上限。超えたら PTT OFF・測定中止（自動PTT時）。v0.5.13：90 → 170（430MHz帯の全域 1 画面の掃引が 111.7 秒のため。無線機の TOT 180 秒より手前）
     restS: 30,                 // 送信後の休止時間
     settleMs: 1500             // PTT ON から掃引開始までの待ち
   },
   aioc: { vendorId: 0x1209, baudDefault: 38400, baudRfDm32: 115200 },
-  // v0.5.2：既知の測定器起因の信号。測定器が device のとき、fc+offsetHz ±halfWidthHz で基準を超えた点を pass_deemed（見なし合格。ユーザー指定）にする
-  // annotation は個々の測定データに付ける短い参照（{dbc} は測定値に置き換え）。詳しい根拠は EQUIPMENT_NOTE.pdf（測定装置全般の説明、ユーザー指定 2026-12-14）。
+  // 既知の測定器起因の信号。測定器が device のとき、fc+offsetHz ±halfWidthHz で基準を超えた点を pass_deemed（見なし合格）にする
+  // annotation は個々の測定データに付ける短い参照（{dbc} は測定値に置き換え）。詳しい根拠は EQUIPMENT_NOTE.pdf（測定装置全般の説明）。
   knownArtifacts: [
     {
       id: 'ZS407_fc-940kHz', device: 'ZS407', offsetHz: -940e3, halfWidthHz: 20e3,
       annotation: 'fc−940kHz 付近の信号（{dbc}dBc）は既知の測定器起因の信号（ZS407）として見なし合格。詳細は測定装置の説明（EQUIPMENT_NOTE.pdf）を参照。'
     },
-    // v0.5.12：fc−625kHz。144MHz帯の試験（2026-12-15）で ZS407 起因と確認（幅が RBW の約 1/3、内蔵ATT で dBc が変わる、spur on で消える）。
-    // 435MHz では spur on でも消えなかった（2026-12-15 20:00 実測、幅は RBW 10kHz に対し約 2〜3kHz）。144MHz帯と同じ扱いとする（ユーザー判断 2026-12-15）
+    // fc−625kHz。144MHz帯の試験（2026-12-15）で ZS407 起因と確認（幅が RBW の約 1/3、内蔵ATT で dBc が変わる、spur on で消える）。
+    // 435MHz では spur on でも消えなかった（2026-12-15 20:00 実測、幅は RBW 10kHz に対し約 2〜3kHz）。144MHz帯と同じ扱いとする
     {
       id: 'ZS407_fc-625kHz', device: 'ZS407', offsetHz: -625e3, halfWidthHz: 20e3,
       annotation: 'fc−625kHz 付近の信号（{dbc}dBc）は既知の測定器起因の信号（ZS407）として見なし合格。詳細は測定装置の説明（EQUIPMENT_NOTE.pdf）を参照。'
     }
   ],
-  // v0.5.3：外来電波の帯域。この範囲で基準を超えた点は pass_ambient（見なし合格）。2.4GHz帯は Wi-Fi と判定（ユーザー指定 2026-12-14）
+  // 外来電波の帯域。この範囲で基準を超えた点は pass_ambient（見なし合格）。2.4GHz帯は Wi-Fi と判定
   // 2400〜2497MHz は日本の 2.4GHz帯 Wi-Fi（14ch を含む）。430MHz帯の 5 倍（2150〜2200MHz）・6 倍（2580〜2640MHz）とは重ならない
   ambientBands: [
     { id: 'WiFi_2.4GHz', startHz: 2400e6, stopHz: 2497e6, label: '2.4GHz帯 Wi-Fi' }
   ],
-  // v0.5.3：単点のピンポイント再スキャン（送信中）。超過した点のうち両隣より minDb 以上高い点を、その周り ±RBW を RBW/10 間隔（21 点）で測り直す
+  // 単点のピンポイント再スキャン（送信中）。超過した点のうち両隣より minDb 以上高い点を、その周り ±RBW を RBW/10 間隔（21 点）で測り直す
   pinpoint: {
-    enabled: true, minDb: 0, maxPoints: 20, points: 21,   // v0.5.4：超過した点すべてが対象（minDb 0 ＝両隣との差の条件なし。ユーザー指定）、上限 20 点
-    wideMinHz: 1e6,            // v0.5.6：ベースラインが無いとき、広い掃引でこれ未満の超過は測り直さない（測定器の低域の盛り上がりで上限を使い切らないため）
+    enabled: true, minDb: 0, maxPoints: 20, points: 21,   // 超過した点すべてが対象（minDb 0 ＝両隣との差の条件なし）、上限 20 点
+    wideMinHz: 1e6,            // ベースラインが無いとき、広い掃引でこれ未満の超過は測り直さない（測定器の低域の盛り上がりで上限を使い切らないため）
     realDropDb: 6              // 細かい掃引のピークから ±RBW/2 の点（両側とも）が、この値以内の落ち方なら RBW の幅の山＝実在の信号とみなす（実在の信号は約 3dB）
   },
-  carrierCheck: {               // v0.5.1：送信の確認（本測定の前と、PTT を離す前）
+  carrierCheck: {               // 送信の確認（本測定の前と、PTT を離す前）
     halfSpanHz: 100e3, rbwKHz: 10, points: 41,
     minBelowPowerDb: 20,       // 補正後の搬送波が「入力した電力（dBm）− この値」未満なら送信なしとみなす
-    seenAboveMedianDb: 20,     // v0.6.1：送信確認で、最大の点が掃引の中央値よりこれ以上高ければ「搬送波は見えるが低い」とみなす（フィルタ外し忘れの警告の文）
-    tries: 5, intervalMs: 1000 // 本測定前の試行回数と間隔（PTT を離す前・ピンポイント再スキャンの前は 1 回）。v0.5.28：3 → 5（ユーザー了承 2026-12-17）
+    seenAboveMedianDb: 20,     // 送信確認で、最大の点が掃引の中央値よりこれ以上高ければ「搬送波は見えるが低い」とみなす（フィルタ外し忘れの警告の文）
+    tries: 5, intervalMs: 1000 // 本測定前の試行回数と間隔（PTT を離す前・ピンポイント再スキャンの前は 1 回）。v0.5.28：3 → 5
   },
   debuglink: { pttMaxMs: 10000, pttRenewMs: 3000, replyTimeoutMs: 1500, micGainDuring: 0 },  // micGainDuring：測定中のマイクゲイン（RADIO op 24 id 29、0〜10、RAM のみ）
-  bk: { freqHz: 800, wpm: 20, repeat: 1, gain: 0.3 },   // BK は 1 回（ユーザー指定 2026-12-14）
+  bk: { freqHz: 800, wpm: 20, repeat: 1, gain: 0.3 },   // BK は 1 回
   analysis: {
     noiseMarginDb: 6,          // ノイズフロアと基準値の差がこれ未満なら警告（アプリ独自の目安）
     nearCarrierWarnHz: 1e6,    // スプリアスピークがこの範囲内なら「搬送波の裾の可能性」と表示（目安）
-    wideExcludeRbwMult: 2,     // v0.5.0：搬送波付近の別掃引がオフのとき、広い掃引は fc±(2.5BN＋この倍数×RBW) を判定から外す
-    narrowSpikeDb: 10,         // v0.5.1：点の間隔が RBW/2 以下の掃引で、超過点の両隣がこの値以上低い → unk_narrow（RBW より細い単点、測定器起因の可能性）
+    wideExcludeRbwMult: 2,     // 搬送波付近の別掃引がオフのとき、広い掃引は fc±(2.5BN＋この倍数×RBW) を判定から外す
+    narrowSpikeDb: 10,         // 点の間隔が RBW/2 以下の掃引で、超過点の両隣がこの値以上低い → unk_narrow（RBW より細い単点、測定器起因の可能性）
     topPeaks: 10,
-    // v0.5.34：帯域外の dBc は、帯域外の画面（同じ RBW・同じ掃引）の搬送波を基準にする（ユーザー了承 2026-12-17）。false なら従来どおり（スプリアスと同じ基準）
+    // 帯域外の dBc は、帯域外の画面（同じ RBW・同じ掃引）の搬送波を基準にする。false なら従来どおり（スプリアスと同じ基準）
     oobRefSameScreen: true,
-    oobRefDiffWarnDb: 1,       // v0.5.34：帯域外の基準とスプリアスの基準の差がこれを超えたら注意（RBW によるレベル差・点の位置の確認用）
-    // v0.8.0：スプリアス領域は、提出する全域画面（spur1）のデータと、同じ画面の搬送波だけで判定する（ユーザー指定 2026-12-19。
+    oobRefDiffWarnDb: 1,       // 帯域外の基準とスプリアスの基準の差がこれを超えたら注意（RBW によるレベル差・点の位置の確認用）
+    // スプリアス領域は、提出する全域画面（spur1）のデータと、同じ画面の搬送波だけで判定する（
     // 不正確でも、提出画像と判定を一致させる）。搬送波付近 fc±1MHz の画面・拡大画面・高調波の測り直しは判定と表の値に使わない（参考として CSV に残す）。
     // false なら v0.7.1 までと同じ（搬送波は細かい画面の最大、搬送波付近・拡大画面も判定）
     spurWideOnly: true
@@ -351,10 +437,10 @@ const CONFIG = {
 };
 
 // 測定器の機種（info の文字列で自動判別。ZS407/ZS405 は実機の info で確認済み）
-// v0.5.34：帯域外が悪く出やすい測定器の注記（接続時・機種を選んだときに画面に出す。成績書には載せない。ユーザー指定 2026-12-17）
+// 搬送波近傍の測定に関する注意（接続時・機種を選んだときに画面に出す。成績書には載せない）
 const OOB_WEAK_NOTES = {
-  ZS405: 'ZS405（無印 Ultra）は、帯域外（搬送波のすぐ近く）が悪く出て、不適合になりやすいです。その場合は、保証認定の機関に相談してください。',
-  ZS406: 'ZS406 は、局部発振器が ZS405 と同じ系統のため、帯域外（搬送波のすぐ近く）が悪く出て不適合になりやすい可能性があります（未確認）。その場合は、保証認定の機関に相談してください。'
+  ZS405: 'ZS405 単独で搬送波近傍の測定値が高い場合は、減衰量を変え、別の受信機でも確認してください。',
+  ZS406: 'ZS406 の搬送波近傍の測定精度は未確認です。減衰量を変えて再現性を確認してください。'
 };
 function updateSaOobNote() {
   const el = $('saOobNote'); if (!el) return;
@@ -370,7 +456,7 @@ const DEVICE_PROFILES = {
   ZS405: { label: 'tinySA Ultra ZS405',  match: /ZS405/, maxHz: 5.3e9, note: '上限は販売店ページの値（推測）' }
 };
 
-// v0.8.1：保存フォルダ。新しく保存するのは DATA_DIR。v0.8.0 までの DATA_DIR_OLD も読む（成績書・ベースライン。ユーザー指定 2026-12-20）
+// 保存フォルダ。新しく保存するのは DATA_DIR。v0.8.0 までの DATA_DIR_OLD も読む（成績書・ベースライン）
 const DATA_DIR = 'Spurious_Measurements', DATA_DIR_OLD = 'JARD_Measurements';
 // 保存フォルダの直下にあるデータフォルダ（新・旧の順）。無いものは入れない
 async function dataDirs() {
@@ -381,11 +467,11 @@ async function dataDirs() {
   return out;
 }
 
-// 無線機（AIOC 経由）。autoSet: 'debuglink' は RF版DM32 のみ（実機で疎通確認済み）。v0.8.1：RF版DM36 も同じ（ユーザーが実機で確認 2026-12-20）
+// 無線機（AIOC 経由）。autoSet: 'debuglink' は RF版DM32 のみ（実機で疎通確認済み）。v0.8.1：RF版DM36 も同じ（実機で確認 2026-12-20）
 const RADIO_MODELS = [
   { id: 'manual',        label: '手動PTT（AIOCを使わない）', name: '',          ptt: 'manual', autoSet: false },
   { id: 'rf_dm32',       label: 'DM32（RadioFoundry）',     name: 'DM32',      ptt: 'auto',   autoSet: 'debuglink' },
-  { id: 'rf_dm36',       label: 'DM36（RadioFoundry）',     name: 'DM36',      ptt: 'auto',   autoSet: 'debuglink' },   // v0.8.1：中身は DM32（RadioFoundry）と同じ
+  { id: 'rf_dm36',       label: 'DM36（RadioFoundry）',     name: 'DM36',      ptt: 'auto',   autoSet: 'debuglink' },   // 中身は DM32（RadioFoundry）と同じ
   { id: 'rf_dm1701',     label: 'DM-1701（RadioFoundry）',  name: 'DM-1701',   ptt: 'auto',   autoSet: false },
   { id: 'rf_md390uv',    label: 'MD-390UV（RadioFoundry）', name: 'MD-390UV',  ptt: 'auto',   autoSet: false },
   { id: 'stock_dm32',    label: 'DM32（純正FW）',           name: 'DM32',      ptt: 'auto',   autoSet: false },
@@ -404,42 +490,42 @@ const PRESETS = {
     fcDefaultMHz: 145.000,
     bandMinMHz: 144.0, bandMaxMHz: 146.0,
     bnHz: 40000,                       // 必要周波数帯幅 F3E（二次資料記載）
-    oob: { rbwKHz: 0.2, spanHz: 200000, points: 401 },   // v0.5.34：RBW 1kHz → 0.2kHz（ZS407 の最小。ユーザー指定 2026-12-17）
+    oob: { rbwKHz: 0.2, spanHz: 200000, points: 401 },   // RBW 1kHz → 0.2kHz（ZS407 の最小）
     spur: {
       ranges: [
         { startHz: 100e3, stopHz: 150e3, rbwKHz: 1,   stepHz: 1e3 },    // JARD表6：9k〜150kHz RBW 1kHz
         { startHz: 150e3, stopHz: 30e6,  rbwKHz: 10,  stepHz: 10e3 },   // JARD表6：150kHz〜30MHz RBW 10kHz
         { startHz: 30e6,  stopHz: 1e9,   rbwKHz: 100, stepHz: 100e3 },  // JARD表6：30MHz〜1GHz RBW 100kHz
-        { startHz: 1e9,   stopHz: 1.5e9, rbwKHz: 850, stepHz: 850e3 }   // JARD表6は1MHz。ZS407最大850kHz（ユーザー了承）
+        { startHz: 1e9,   stopHz: 1.5e9, rbwKHz: 850, stepHz: 850e3 }   // JARD表6は1MHz。ZS407最大850kHz
       ],
       excludeHalfWidthHz: 100000       // 2.5 × BN（fc±2.5BN を除外）
     },
     capture: { startHz: 100e3, stopHz: 1.5e9 },
     preCommands: [],                   // 掃引前に送る追加コマンド（例：ultra 関連。必要時に追記）
     unverified: [
-      '9kHz〜100kHz は ZS407 の仕様の測定範囲（100kHz 以上）の外のため測定しない',
-      '1GHz超 RBW 850kHz（JARD表6は1MHz、ZS407の最大値。ユーザー了承）',
-      '帯域外 RBW 0.2kHz（ZS407 の最小値。JARD資料は 100Hz）'
+      '9 kHz 以上 100 kHz 未満は測定範囲外です',
+      '1 GHz 超の区間別 RBW は設定により 300 kHz または 850 kHz（JARD 表 6 は 1 MHz）',
+      '帯域外 RBW は 200 Hz（JARD の設定例は 100 Hz）'
     ]
   },
   '430MHz': {
     label: '430MHz帯',
     fcDefaultMHz: 435.000,
     bandMinMHz: 430.0, bandMaxMHz: 440.0,
-    bnHz: 30000,                       // JARD資料 430MHz F3E SPAN 150kHz からの値（ユーザー了承 2026-12-15）
-    oob: { rbwKHz: 0.2, spanHz: 150000, points: 301 },   // v0.5.34：RBW 1kHz → 0.2kHz
+    bnHz: 30000,                       // JARD資料 430MHz F3E SPAN 150kHz からの値
+    oob: { rbwKHz: 0.2, spanHz: 150000, points: 301 },   // RBW 1kHz → 0.2kHz
     spur: {
       ranges: [
         { startHz: 30e6, stopHz: 1e9, rbwKHz: 100, stepHz: 100e3 },  // JARD表6：30MHz〜1GHz RBW 100kHz
-        { startHz: 1e9,  stopHz: 3e9, rbwKHz: 850, stepHz: 850e3 }   // JARD表6は1MHz。ZS407最大850kHz（ユーザー了承）
+        { startHz: 1e9,  stopHz: 3e9, rbwKHz: 850, stepHz: 850e3 }   // JARD表6は1MHz。ZS407最大850kHz
       ],
       excludeHalfWidthHz: 75000        // 2.5 × BN
     },
     capture: { startHz: 30e6, stopHz: 3e9 },
     preCommands: [],
     unverified: [
-      '1GHz超 RBW 850kHz（JARD表6は1MHz、ZS407の最大値。ユーザー了承）',
-      '帯域外 RBW 0.2kHz（ZS407 の最小値。JARD資料は 100Hz）'
+      '1 GHz 超の区間別 RBW は設定により 300 kHz または 850 kHz（JARD 表 6 は 1 MHz）',
+      '帯域外 RBW は 200 Hz（JARD の設定例は 100 Hz）'
     ]
   }
 };
@@ -454,7 +540,7 @@ const LIMITS = [
   },
   {
     name: '1W超50W以下', maxW: 50,
-    // v0.5.9：1W超50W以下の規格限度値（ユーザー了承 2026-12-15）
+    // 1W超50W以下の規格限度値
     oob:  { mode: 'and', absDbm: 0, dbc: -60, text: '1mW（0dBm）以下かつ搬送波より60dB低い値', short: '0dBm以下かつ-60dBc以下' },
     spur: { mode: 'dbc', dbc: -60, text: '搬送波より60dB低い値', short: '-60dBc以下' }
   }
@@ -466,8 +552,8 @@ const LIMITS = [
 const $ = (id) => document.getElementById(id);
 const MOCK = new URLSearchParams(location.search).get('mock') === '1';
 const MOCK_DROP = MOCK && new URLSearchParams(location.search).get('drop') === '1';
-const MOCK_NOTX = MOCK && new URLSearchParams(location.search).get('notx') === '1';   // v0.5.1：送信なしの模擬
-const MOCK_NOEXTGAIN = MOCK && new URLSearchParams(location.search).get('noextgain') === '1';   // v0.5.9：ext_gain が値に効かない本体の模擬
+const MOCK_NOTX = MOCK && new URLSearchParams(location.search).get('notx') === '1';   // 送信なしの模擬
+const MOCK_NOEXTGAIN = MOCK && new URLSearchParams(location.search).get('noextgain') === '1';   // ext_gain が値に効かない本体の模擬
 
 function pad(n, w = 2) { return String(n).padStart(w, '0'); }
 function stampYYMMDDHHMM(d) {
@@ -601,7 +687,7 @@ class TinySA {
     await new Promise((resolve, reject) => {
       const check = () => {
         if (!this.endsWithPrompt() || this.total < echoLen + minPayload) return;
-        // v0.4.0：前のコマンドの遅れた応答（例「(null)?」＋プロンプト）で終わらないよう、このコマンドのエコーを確認する
+        // 前のコマンドの遅れた応答（例「(null)?」＋プロンプト）で終わらないよう、このコマンドのエコーを確認する
         if (!echoSeen) echoSeen = this.headHas(command);
         if (echoSeen) { done(); resolve(); }
       };
@@ -675,7 +761,7 @@ class TinySA {
   async capture() {
     const { width, height } = CONFIG.capture;
     const n = width * height * 2;
-    // v0.5.7：データ長が合わないとき（実機で 51 バイト不足の事例）は取り直す。画面は waitscan 後で止まっているので同じ画面になる
+    // データ長が合わないとき（実機で 51 バイト不足の事例）は取り直す。画面は waitscan 後で止まっているので同じ画面になる
     for (let t = 0; t <= CONFIG.screen.captureRetries; t++) {
       const b = await this.raw(CONFIG.commands.capture, { timeoutMs: CONFIG.serial.captureTimeoutMs, minPayload: n - 1, allowTimeout: true });
       if (b.length >= n - 1) {
@@ -690,7 +776,7 @@ class TinySA {
     throw new Error('capture のデータ長が合いません');
   }
 
-  // v0.5.7：画面方式
+  // 画面方式
   async setScreen(startHz, stopHz, points) { return this.text(fill(CONFIG.commands.screenSweep, { start: Math.round(startHz), stop: Math.round(stopHz), points })); }
   async waitScan() {
     const t0 = performance.now();
@@ -704,7 +790,7 @@ class TinySA {
     return { f, v };
   }
   // マーカー：freqs が空なら最大値に 1 個。戻り値は各マーカーの読み返し（「番号 点 周波数Hz 値」、値は絶対値）
-  // v0.5.8：delta1 が true なら 2 番以降をマーカー1との差（dBc）表示、false なら全マーカーを絶対値表示（本体の初期状態が差の表示のことがあるため必ず指定）
+  // delta1 が true なら 2 番以降をマーカー1との差（dBc）表示、false なら全マーカーを絶対値表示（本体の初期状態が差の表示のことがあるため必ず指定）
   async setMarkers(freqs, delta1 = false) {
     await this.text(CONFIG.commands.markerOff);
     const out = [];
@@ -745,16 +831,16 @@ class MockTinySA {
       v = Math.max(v, shape);
     };
     add(this.carrierHz, this.carrierRawDbm);
-    // v0.5.8：ZS407 の fc−625kHz（測定器起因、RBW より細い）を模擬。spur on で消える
+    // ZS407 の fc−625kHz（測定器起因、RBW より細い）を模擬。spur on で消える
     if (this.spur !== 'on' && Math.abs(f - (this.carrierHz - 625e3)) < 1500) v = Math.max(v, this.carrierRawDbm - 53);
     const h2 = this.lpf ? -75 : -52;
     const h3 = this.lpf ? -82 : -66;
     add(this.carrierHz * 2, this.carrierRawDbm + h2);
     add(this.carrierHz * 3, this.carrierRawDbm + h3);
-    return v - (this.extGain || 0);   // v0.5.9：本体の ext_gain（FW と同じく値から引く）
+    return v - (this.extGain || 0);   // 本体の ext_gain（FW と同じく値から引く）
   }
   async scan(startHz, stopHz, points) { return robustScan(this, startHz, stopHz, points); }
-  // v0.5.7：画面方式の模擬（点の周波数は FW の set_frequencies と同じ計算）
+  // 画面方式の模擬（点の周波数は FW の set_frequencies と同じ計算）
   async setScreen(startHz, stopHz, points) { this.screen = { s: Math.round(startHz), e: Math.round(stopHz), n: points }; return ''; }
   async waitScan() {
     await sleep(30);
@@ -819,13 +905,13 @@ function parseScan(txt) {
     if (!s) continue;
     const parts = s.split(/\s+/);
     if (parts.length < 2 || parts.length > 3 || !/^\d+$/.test(parts[0]) || !num.test(parts[1])) { bad.push(s); continue; }
-    // v0.5.9：v は入力端子の値（本体の ext_gain を足して戻す）。vRaw は本体が返した文字列のまま
+    // v は入力端子の値（本体の ext_gain を足して戻す）。vRaw は本体が返した文字列のまま
     rows.push({ fRaw: parts[0], vRaw: parts[1], f: Number(parts[0]), v: Number(parts[1]) + extGainEff });
   }
   return { rows, bad };
 }
 
-// v0.5.9：本体に設定して、値も補正後になると確認できた ext_gain [dB]（0 = 使っていない）
+// 本体に設定して、値も補正後になると確認できた ext_gain [dB]（0 = 使っていない）
 let extGainEff = 0;
 
 // 受信行を要求した周波数の格子（start + step×i）に割り当てる。格子から step/2 を超えてずれた行は採用しない
@@ -855,7 +941,7 @@ function stampSec(d) { return stampYYMMDDHHMM(d) + pad(d.getSeconds()); }
 
 let debugNoDirLogged = false;
 // 点数が合わなかった scan の受信文字列を、そのまま DATA_DIR/_Debug/ に保存する
-// v0.5.1：送信が確認できず中止したときの記録（測定ファイルは作らない）
+// 送信が確認できず中止したときの記録（測定ファイルは作らない）
 async function saveCarrierCheckDebug(inp, p, chk) {
   if (!rootDir) return;
   const d1 = await rootDir.getDirectoryHandle(DATA_DIR, { create: true });
@@ -1001,11 +1087,11 @@ function analyze(m) {
   const spur = m.spurData.map((r) => ({ ...r, c: r.v + corr }));
   const near = (m.nearData || []).map((r) => ({ ...r, c: r.v + corr }));
   const harm = (m.harmData || []).map((r) => ({ ...r, c: r.v + corr }));
-  const zoom = (m.zoomData || []).map((r) => ({ ...r, c: r.v + corr, bv: null }));   // v0.5.34：スプリアスの拡大画面（ベースラインなし）
+  const zoom = (m.zoomData || []).map((r) => ({ ...r, c: r.v + corr, bv: null }));   // スプリアスの拡大画面（ベースラインなし）
 
   // 搬送波
-  // v0.5.3：搬送波の基準は RBW 1kHz（帯域外の掃引）と RBW 10kHz（搬送波付近の掃引・送信の確認）の大きい方
-  // v0.5.7：帯域外を測らないとき（430MHz帯）は、搬送波付近の掃引・送信の確認から求める
+  // 搬送波の基準は RBW 1kHz（帯域外の掃引）と RBW 10kHz（搬送波付近の掃引・送信の確認）の大きい方
+  // 帯域外を測らないとき（430MHz帯）は、搬送波付近の掃引・送信の確認から求める
   let c1k = null;
   for (const r of oob) if (!c1k || r.c > c1k.c) c1k = r;
   const fRef = c1k ? c1k.f : m.fcNominalHz;
@@ -1019,7 +1105,7 @@ function analyze(m) {
   else if (c1k) carrier = { f: c1k.f, v: c1k.v, vRaw: c1k.vRaw, c: c1k.c, src: `RBW ${p.oob.rbwKHz}kHz（帯域外の${p.screen ? '画面' : '掃引'}）` };
   else carrier = { f: m.fcNominalHz, v: NaN, vRaw: '', c: -Infinity, src: 'なし' };
   carrier.c1k = c1k ? c1k.c : NaN; carrier.c10 = c10 ? c10.c : NaN;
-  // v0.8.0：送信の有無・電力の確認には、細かい画面の最大値（carrierTx）を使う。スプリアスの dBc の基準は全域画面の搬送波（spurWideOnly）
+  // 送信の有無・電力の確認には、細かい画面の最大値（carrierTx）を使う。スプリアスの dBc の基準は全域画面の搬送波（spurWideOnly）
   const carrierTx = carrier;
   const wideOnly = !!(CONFIG.analysis.spurWideOnly && spur.length);
   if (wideOnly) {
@@ -1033,17 +1119,17 @@ function analyze(m) {
       carrier = { f: cw.f, v: cw.v, vRaw: cw.vRaw, c: cw.c, src: `RBW ${rgw.rbwKHz}kHz（スプリアス領域の全域${p.screen ? '画面' : '掃引'}。スプリアスの dBc の基準）`, c1k: carrierTx.c1k, c10: carrierTx.c10, cTx: carrierTx.c };
     } else warnings.push('全域の画面に搬送波の点が見つからないため、スプリアスの基準は細かい画面の搬送波のままです');
   }
-  // v0.5.34：帯域外の dBc の基準は、帯域外の画面（同じ RBW・同じ掃引）の搬送波（CONFIG.analysis.oobRefSameScreen）。スプリアスの基準 carrier は従来どおり
+  // 帯域外の dBc の基準は、帯域外の画面（同じ RBW・同じ掃引）の搬送波（CONFIG.analysis.oobRefSameScreen）。スプリアスの基準 carrier は従来どおり
   const carrierOob = c1k && CONFIG.analysis.oobRefSameScreen
     ? { f: c1k.f, v: c1k.v, vRaw: c1k.vRaw, c: c1k.c, src: `RBW ${p.oob.rbwKHz}kHz（帯域外の${p.screen ? '画面' : '掃引'}。帯域外の dBc の基準）` }
     : carrier;
   if (c1k && carrierOob !== carrier && Math.abs(carrier.c - carrierOob.c) > CONFIG.analysis.oobRefDiffWarnDb) {
     warnings.push(`帯域外の画面の搬送波（RBW ${p.oob.rbwKHz}kHz）${carrierOob.c.toFixed(2)}dBm が、スプリアスの基準の搬送波 ${carrier.c.toFixed(2)}dBm と ${(carrierOob.c - carrier.c).toFixed(1)}dB 違います（帯域外の dBc は帯域外の画面の搬送波を基準にしています）`);
   }
-  const fc = carrierTx.f;   // v0.8.0：周波数は細かい画面の搬送波（帯域外の範囲・除外幅の中心）
+  const fc = carrierTx.f;   // 周波数は細かい画面の搬送波（帯域外の範囲・除外幅の中心）
   if (Math.abs(fc - m.fcNominalHz) > p.bnHz / 2) warnings.push(`搬送波ピーク周波数が設定値から BN/2 以上ずれています（${(fc / 1e6).toFixed(4)}MHz）`);
-  // v0.5.1：表示値は入力端子のレベル（内蔵ATT を入れても変わらないことを実機で確認）。内蔵ATT 後の値も併記する
-  if (carrierTx.v > CONFIG.safety.inputWarnDbm) warnings.push(`ZS407 入力端子 ${carrierTx.v.toFixed(1)}dBm（内蔵ATT ${m.intAtt}dB 後 ${(carrierTx.v - m.intAtt).toFixed(1)}dBm）が注意レベル ${CONFIG.safety.inputWarnDbm}dBm（絶対最大 ${CONFIG.safety.absMaxInputDbm}dBm）を超えています`);
+  // 表示値は入力端子のレベル（内蔵ATT を入れても変わらないことを実機で確認）。内蔵ATT 後の値も併記する
+  if (carrierTx.v > CONFIG.safety.inputWarnDbm) warnings.push(`tinySA 入力端子 ${carrierTx.v.toFixed(1)}dBm（内蔵ATT ${m.intAtt}dB 後 ${(carrierTx.v - m.intAtt).toFixed(1)}dBm）が注意レベル ${CONFIG.safety.inputWarnDbm}dBm（絶対最大 ${CONFIG.safety.absMaxInputDbm}dBm）を超えています`);
   const pwrDiff = carrierTx.c - wToDbm(m.powerW);
   if (Math.abs(pwrDiff) > 3) warnings.push(`補正後の搬送波レベルが入力した空中線電力と ${pwrDiff.toFixed(1)}dB 異なります（ATT・ケーブル損失の確認）`);
 
@@ -1057,8 +1143,8 @@ function analyze(m) {
 
   // スプリアス領域：|f−fc| > excludeHalfWidth（搬送波付近の別掃引があるときは、広い掃引の判定範囲を |f−fc| > near.halfSpan にする）
   const ex = p.spur.excludeHalfWidthHz;
-  // v0.5.0：広い掃引の除外幅は区間ごと。別掃引オフ時は 2.5BN＋倍数×RBW（RBW のフィルタを通した搬送波そのものを外す）
-  // v0.8.0：全域画面だけで判定するときは、搬送波付近の画面に任せず、別掃引オフと同じ除外幅（2.5BN＋倍数×RBW）
+  // 広い掃引の除外幅は区間ごと。別掃引オフ時は 2.5BN＋倍数×RBW（RBW のフィルタを通した搬送波そのものを外す）
+  // 全域画面だけで判定するときは、搬送波付近の画面に任せず、別掃引オフと同じ除外幅（2.5BN＋倍数×RBW）
   const exByRange = p.spur.ranges.map((rg) => p.near && !wideOnly ? Math.max(ex, p.near.halfSpanHz) : ex + CONFIG.analysis.wideExcludeRbwMult * rg.rbwKHz * 1000);
   const fcRange = p.spur.ranges.findIndex((rg) => fc >= rg.startHz && fc <= rg.stopHz);
   const exWide = fcRange >= 0 ? exByRange[fcRange] : Math.max(...exByRange);
@@ -1067,7 +1153,7 @@ function analyze(m) {
   const spurIn = spur.filter(wideOk);
   const nearIn = near.filter(nearOk);
   let spurPeak = null;
-  for (const r of wideOnly ? spurIn : [...spurIn, ...nearIn, ...harm]) if (!spurPeak || r.c > spurPeak.c) spurPeak = r;   // v0.8.0
+  for (const r of wideOnly ? spurIn : [...spurIn, ...nearIn, ...harm]) if (!spurPeak || r.c > spurPeak.c) spurPeak = r;
   let nearPeak = null;
   for (const r of nearIn) if (!nearPeak || r.c > nearPeak.c) nearPeak = r;
   const noise = median(spurIn.map((r) => r.c));
@@ -1090,7 +1176,7 @@ function analyze(m) {
   }
 
   // ベースライン（同じ周波数点の送信なし掃引）との対応
-  // v0.4.0：内蔵ATT・1GHz超の RBW が測定と同じベースラインだけを使う
+  // 内蔵ATT・1GHz超の RBW が測定と同じベースラインだけを使う
   const blRaw = m.baseline || null;
   const bl = blRaw && blRaw.sig === m.sig ? blRaw : null;
   const blOob = new Map(), blSpur = new Map(), blNear = new Map(), blHarm = new Map();
@@ -1100,7 +1186,7 @@ function analyze(m) {
       for (const r of bl.nearData || []) blNear.set(r.fRaw, r.ve ?? r.v);
       for (const r of bl.harmData || []) blHarm.set(`${r.n}:${r.fRaw}`, r.ve ?? r.v);
     }
-    // v0.5.7：画面方式は点の位置が fc で決まるので、スプリアス領域も送信周波数の設定が同じときだけ使う
+    // 画面方式は点の位置が fc で決まるので、スプリアス領域も送信周波数の設定が同じときだけ使う
     if (!p.screen || bl.fcHz === m.fcNominalHz) for (const r of bl.spurData) blSpur.set(`${r.range}:${r.fRaw}`, r.ve ?? r.v);
   }
   for (const r of oob) r.bv = blOob.has(r.fRaw) ? blOob.get(r.fRaw) : null;
@@ -1111,18 +1197,18 @@ function analyze(m) {
   const cls = limitClass(m.powerW);
   const res = {
     corr, carrier, fc, oobPeak, spurPeak, nearPeak, noise, top, cls, warnings, exWide, exByRange, harmTable: [],
-    floorRanges: [],   // v0.5.8：測定器の下限で判定不可にした範囲（総合判定には入れない）
-    carrierOob,   // v0.5.34
-    carrierTx, wideOnly,   // v0.8.0
+    floorRanges: [],   // 測定器の下限で判定不可にした範囲（総合判定には入れない）
+    carrierOob,
+    carrierTx, wideOnly,
     oobDbc: oobPeak ? oobPeak.c - carrierOob.c : NaN,
     spurDbc: spurPeak ? spurPeak.c - carrier.c : NaN,
     oobOk: null, spurOk: null, oobLimitDbm: null, spurLimitDbm: null,
-    oobSkipped: p.oobOn === false   // v0.5.7：帯域外を測っていない（v0.5.33：選択で外した帯域）
+    oobSkipped: p.oobOn === false   // 帯域外を測っていない（v0.5.33：選択で外した帯域）
   };
   if (!cls) {
     warnings.push('空中線電力に対応する基準区分がありません');
   } else {
-    // v0.5.2：既知の測定器起因の信号（測定器の機種が一致し、チェックがオンのときだけ）
+    // 既知の測定器起因の信号（測定器の機種が一致し、チェックがオンのときだけ）
     const knownList = p.opts && p.opts.known ? CONFIG.knownArtifacts.filter((k) => k.device === m.saModel) : [];
     const knownAt = (f) => knownList.find((k) => Math.abs(f - (fc + k.offsetHz)) <= k.halfWidthHz) || null;
     const knownHits = new Map();
@@ -1130,21 +1216,21 @@ function analyze(m) {
     const ambientAt = (f) => ambList.find((b) => f >= b.startHz && f <= b.stopHz) || null;
     const ambHits = new Map();
     res.ambHits = ambHits;
-    // v0.5.3：ピンポイント再スキャンの結果（set:中心周波数 → 判定）
+    // ピンポイント再スキャンの結果（set:中心周波数 → 判定）
     const pinMap = new Map();
     for (const pp of m.pinpoint || []) pinMap.set(`${pp.set}:${pp.centerHz}`, pp);
     let nPinReal = 0, nPinNarrow = 0, nPinNorepro = 0;
     res.knownHits = knownHits;
     // 点ごとの判定：pass / fail / unk（ベースライン＋余裕幅以内の超過＝測定器起因の可能性）
-    const classify = (rows, rule, inDomain, label, rbwHz, setName, refC = carrier.c) => {   // v0.5.34：refC = dBc の基準（帯域外は帯域外の画面の搬送波）
+    const classify = (rows, rule, inDomain, label, rbwHz, setName, refC = carrier.c) => {   // refC = dBc の基準（帯域外は帯域外の画面の搬送波）
       let nFail = 0, nUnk = 0, unkMin = Infinity, unkMax = -Infinity;
       let nFloor = 0, flMin = Infinity, flMax = -Infinity;
       let nNarrow = 0; const narrowF = [];
       let nKnown = 0, nAmb = 0, nNorepro = 0, nk;
-      // v0.5.1：RBW より細い単点（実在の信号なら隣の点も RBW の形で上がる）。点の間隔が RBW/2 以下の掃引だけで使う
+      // RBW より細い単点（実在の信号なら隣の点も RBW の形で上がる）。点の間隔が RBW/2 以下の掃引だけで使う
       const isNarrow = (i) => {
-        // v0.5.3：ピンポイント再スキャンがある点は、その形で決める（実在の信号なら RBW の幅の山）
-        // v0.5.6：広い掃引の点も対象（setName は関数のこともある）。再現しない点は 'norepro'（見なし合格）
+        // ピンポイント再スキャンがある点は、その形で決める（実在の信号なら RBW の幅の山）
+        // 広い掃引の点も対象（setName は関数のこともある）。再現しない点は 'norepro'（見なし合格）
         const sn = typeof setName === 'function' ? setName(rows[i]) : setName;
         const pp = pinMap.get(`${sn}:${rows[i].f}`);
         if (pp) {
@@ -1168,26 +1254,26 @@ function analyze(m) {
         if (judge(rule, r.c, r.c - refC)) { r.st = 'pass'; continue; }
         const amb = ambientAt(r.f);
         if (amb) {
-          // v0.5.3：外来電波の帯域 → 見なし合格（raw はそのまま。ピークの選択には使わない）
+          // 外来電波の帯域 → 見なし合格（raw はそのまま。ピークの選択には使わない）
           r.st = 'pass_ambient'; nAmb++;
           if (!ambHits.has(amb.id) || r.c > ambHits.get(amb.id).c) ambHits.set(amb.id, { b: amb, f: r.f, c: r.c, dbc: r.c - refC });
           continue;
         }
         const ka = knownAt(r.f);
         if (ka) {
-          // v0.5.2：既知の測定器起因の信号 → 見なし合格（総合判定を下げない。raw はそのまま。ピークの選択には使わない）
+          // 既知の測定器起因の信号 → 見なし合格（総合判定を下げない。raw はそのまま。ピークの選択には使わない）
           r.st = 'pass_deemed'; nKnown++;
           const dbc = r.c - refC;
           const h = knownHits.get(ka.id);
           if (!h || dbc > h.dbc) knownHits.set(ka.id, { k: ka, f: r.f, dbc });
           continue;
         }
-        // v0.5.7：ピンポイント再スキャンで再現しなかった点は、ベースラインによる判定不可より優先して見なし合格（ユーザー了承 2026-12-15）
+        // ピンポイント再スキャンで再現しなかった点は、ベースラインによる判定不可より優先して見なし合格
         const sn0 = typeof setName === 'function' ? setName(r) : setName;
         const pin0 = pinMap.has(`${sn0}:${r.f}`) ? isNarrow(i) : undefined;
         if (pin0 === 'norepro') { r.st = 'pass_norepro'; nNorepro++; continue; }
         if (CONFIG.baseline.floorRule && r.bv !== null && isFinite(limAt) && r.bv + corr >= limAt) {
-          // v0.5.0：測定器の下限（ベースラインの包絡線）が基準値以上 → 測れていないので判定不可
+          // 測定器の下限（ベースラインの包絡線）が基準値以上 → 測れていないので判定不可
           r.st = 'unk_floor'; nFloor++; flMin = Math.min(flMin, r.f); flMax = Math.max(flMax, r.f);
         } else if (r.bv !== null && r.v <= r.bv + CONFIG.baseline.marginDb) {
           r.st = 'unk'; nUnk++; unkMin = Math.min(unkMin, r.f); unkMax = Math.max(unkMax, r.f);
@@ -1222,14 +1308,14 @@ function analyze(m) {
     if (spurPeak) {
       const comb = (...v) => v.includes(false) ? false : (v.includes(null) ? null : true);
       const okW = classify(spur, cls.spur, wideOk, 'スプリアス領域', 0, (r) => `wide${r.range}`);
-      // v0.8.0：全域画面だけで判定するときは、搬送波付近・高調波・拡大画面は判定しない（point_status は空欄。参考データ）
+      // 全域画面だけで判定するときは、搬送波付近・高調波・拡大画面は判定しない（point_status は空欄。参考データ）
       const okN = near.length && !wideOnly ? classify(near, cls.spur, nearOk, '搬送波付近', p.near ? p.near.rbwKHz * 1000 : 0, 'near') : true;
       const okH = harm.length && !wideOnly ? classify(harm, cls.spur, () => true, '高調波') : true;
-      // v0.5.34：拡大画面の点も判定に入れる（広い画面と同じ除外幅。RBW より細い単点の判定は搬送波付近の画面と同じ）
+      // 拡大画面の点も判定に入れる（広い画面と同じ除外幅。RBW より細い単点の判定は搬送波付近の画面と同じ）
       const okZ = zoom.length && !wideOnly ? classify(zoom, cls.spur, wideOk, '拡大画面', m.zoomRbwHz || 0, 'zoom') : true;
       res.spurOk = comb(okW, okN, okH, okZ);
       // 高調波ごとのピークと判定
-      for (const n of wideOnly ? [] : [...new Set(harm.map((r) => r.n))]) {   // v0.8.0：判定しないときは表を作らない
+      for (const n of wideOnly ? [] : [...new Set(harm.map((r) => r.n))]) {   // 判定しないときは表を作らない
         const rows = harm.filter((r) => r.n === n);
         let pk = rows[0];
         for (const r of rows) if (r.c > pk.c) pk = r;
@@ -1244,24 +1330,24 @@ function analyze(m) {
       }
     }
   }
-  // v0.5.7：ピンポイント再スキャンの判定欄を、点の判定が先に決まった点（基準内・外来電波など）も含めて埋める
+  // ピンポイント再スキャンの判定欄を、点の判定が先に決まった点（基準内・外来電波など）も含めて埋める
   if (cls) for (const pp of m.pinpoint || []) if (!pp.verdict) pp.verdict = pinVerdict(pp, pp.set === 'oob' ? cls.oob : cls.spur, pp.set === 'oob' ? carrierOob.c : carrier.c, corr).text + '（点の判定は別の理由で決定）';
-  // v0.5.1：ピークは判定した点（pass / fail）だけから選ぶ。判定不可（unk*）の点の最大は別に出す
+  // ピークは判定した点（pass / fail）だけから選ぶ。判定不可（unk*）の点の最大は別に出す
   if (cls) {
     const pk = (rows, f) => { let b = null; for (const r of rows) if (f(r) && (!b || r.c > b.c)) b = r; return b; };
     const judged = (r) => r.st === 'pass' || r.st === 'fail';
     const unkSt = (r) => typeof r.st === 'string' && r.st.startsWith('unk');
     res.oobPeak = pk(oob, judged);
     res.oobUnkPeak = pk(oob, unkSt);
-    res.spurPeak = pk(wideOnly ? spur : [...spur, ...near, ...harm, ...zoom], judged);   // v0.8.0
+    res.spurPeak = pk(wideOnly ? spur : [...spur, ...near, ...harm, ...zoom], judged);
     res.spurUnkPeak = pk(wideOnly ? spur : [...spur, ...near, ...harm, ...zoom], unkSt);
     res.nearPeak = pk(near, judged);
-    // v0.5.12：成績書のスプリアス代表点（搬送波付近 fc±1MHz の別画面を除いた最大点。ユーザー指定 2026-12-15）。
+    // 成績書のスプリアス代表点（搬送波付近 fc±1MHz の別画面を除いた最大点）。
     // 搬送波付近に超過（fail）があるときだけ、その最大点を代表にする（判定欄と食い違わないように）
     {
       const nearFail = pk(near, (r) => r.st === 'fail');
-      // v0.5.34：拡大画面の点も含めた最大（拡大画面は代表点を中心に撮るので、ふつうは拡大画面の点が代表になる）
-      res.reportSpurPeak = wideOnly ? (pk(spur, judged) || res.spurPeak) : (nearFail || pk([...spur, ...harm, ...zoom], judged) || res.spurPeak);   // v0.8.0：全域画面の最大点
+      // 拡大画面の点も含めた最大（拡大画面は代表点を中心に撮るので、ふつうは拡大画面の点が代表になる）
+      res.reportSpurPeak = wideOnly ? (pk(spur, judged) || res.spurPeak) : (nearFail || pk([...spur, ...harm, ...zoom], judged) || res.spurPeak);   // 全域画面の最大点
     }
     res.oobDbc = res.oobPeak ? res.oobPeak.c - carrierOob.c : NaN;
     res.spurDbc = res.spurPeak ? res.spurPeak.c - carrier.c : NaN;
@@ -1269,9 +1355,9 @@ function analyze(m) {
       warnings.push('スプリアスピークが搬送波近傍です（搬送波の裾の可能性）');
     }
   }
-  // v0.5.2：提出時の注釈（定型文）
+  // 提出時の注釈（定型文）
   res.annotations = [...(res.knownHits || new Map()).values()].map((h) => h.k.annotation.replace('{dbc}', h.dbc.toFixed(1)));
-  // v0.5.1：送信の確認（搬送波が入力した電力より大きく低い、または PTT を離す前の確認で送信が無かった）→ 測定無効
+  // 送信の確認（搬送波が入力した電力より大きく低い、または PTT を離す前の確認で送信が無かった）→ 測定無効
   const minC = wToDbm(m.powerW) - CONFIG.carrierCheck.minBelowPowerDb;
   if (carrierTx.c < minC) res.invalid = `搬送波 ${carrierTx.c.toFixed(1)}dBm が「入力した電力 − ${CONFIG.carrierCheck.minBelowPowerDb}dB」（${minC.toFixed(1)}dBm）未満`;
   else if (m.postCheck && !m.postCheck.ok) res.invalid = `PTT を離す前の確認で送信が見つかりません（${m.postCheck.text}）`;
@@ -1322,7 +1408,7 @@ async function saveMeasurement(m, a, pngs) {
   const d3 = await d2.getDirectoryHandle(safeName(m.sn), { create: true });
   const base = `${safeName(m.model)}_${safeName(m.sn)}_${stampYYMMDDHHMM(m.startedAt)}_${m.band}_${m.lpf ? 'LPF' : 'noLPF'}`;
   let name = base;
-  const kinds = Object.keys(pngs).filter((k) => pngs[k]);   // v0.5.7：画面方式は screen_<画面> の PNG
+  const kinds = Object.keys(pngs).filter((k) => pngs[k]);   // 画面方式は screen_<画面> の PNG
   for (let n = 2; ; n++) {
     let used = await exists(d3, name + '.csv') || await exists(d3, name + '.png');
     for (const k of kinds) used = used || await exists(d3, `${name}_${k}.png`);
@@ -1370,13 +1456,13 @@ function buildCsv(m, a, name) {
     ['measured_at', isoLocal(m.startedAt)],
     ['band', m.band],
     ['lpf', m.lpf ? 'フィルタあり' : 'フィルタなし'],
-    ['lpf_note', CONFIG.lpfNote],   // v0.6.1
+    ['lpf_note', CONFIG.lpfNote],
     ['modulation', m.mod && m.mod.on ? `FM（帯域外は無変調、スプリアス領域は ${m.mod.source === 'g227' ? 'G.227 疑似音声' : `${m.mod.toneHz / 1000} kHz 正弦波`}で変調）` : 'FM無変調'],
-    ['spur_modulation', m.mod && m.mod.on ? (m.mod.source === 'g227' ? 'ITU-T G.227 疑似音声' : `${m.mod.toneHz}Hz 正弦波`) : '無変調'],   // v0.6.3
+    ['spur_modulation', m.mod && m.mod.on ? (m.mod.source === 'g227' ? 'ITU-T G.227 疑似音声' : `${m.mod.toneHz}Hz 正弦波`) : '無変調'],
     ['mod_audio_gain', m.mod && m.mod.on ? m.mod.gain : ''],
     ['mod_audio_sink', m.mod && m.mod.on ? m.mod.sink : ''],
     ['mod_started_before_screen', m.mod && m.mod.on ? m.mod.startedBefore : ''],
-    ['mod_note', m.mod ? (m.mod.note || (m.mod.on ? '周波数偏移は測定していない。帯域外の画面・帯域外の点の測り直し・送信の確認（測定前）は無変調' : '')) : ''],
+    ['mod_note', m.mod ? (m.mod.note || (m.mod.on ? '帯域外と送信確認は無変調。偏移の自動調整記録なし' : '')) : ''],
     ['tx_power_W', m.powerW],
     ['external_att_dB', m.attDb],
     ['cable_loss_dB', m.cableDb],
@@ -1404,7 +1490,7 @@ function buildCsv(m, a, name) {
     ['spur_screen_layout', optText(p).spurLayout],
     ['analyzer_ext_gain_dB', m.extGain ? m.extGain.db : 0],
     ['analyzer_ext_gain', m.extGain ? m.extGain.text : ''],
-    ['level_note', 'level_dBm_raw は ZS407 が返した値そのまま（ext_gain を設定したときは本体で補正済みの値）。level_dBm_corrected = raw + analyzer_ext_gain_dB + external_att_dB + cable_loss_dB'],
+    ['level_note', 'level_dBm_raw は tinySA の応答値（ext_gain を設定したときは本体で補正済みの値）。level_dBm_corrected = raw + analyzer_ext_gain_dB + external_att_dB + cable_loss_dB'],
     ['opt_known_artifacts', optText(p).known],
     ['baseline_envelope', `max of ${CONFIG.baseline.sweeps} sweeps, ±${CONFIG.baseline.neighborPts} points`],
     ['baseline_floor_rule', CONFIG.baseline.floorRule ? 'ON（包絡線の補正後が基準値以上の点は unk_floor）' : 'OFF'],
@@ -1414,7 +1500,7 @@ function buildCsv(m, a, name) {
     ['mic_gain_note', m.radioSetup && m.radioSetup.mic ? m.radioSetup.mic.note : ''],
     ['acquisition_method', ot.screen],
     ['oob_measured', ot.oob],
-    ['oob_bands_selected', p.opts.oobBands ? p.opts.oobBands.join(' ') : ''],   // v0.5.33
+    ['oob_bands_selected', p.opts.oobBands ? p.opts.oobBands.join(' ') : ''],
     ['png_wide_note', p.screen ? '_screen_<画面>.png は本体画面。判定に使った画面データ（[DATA_SCREEN_<画面>]）と同じ掃引を、waitscan で1回最後まで掃引した後に撮影' : '_wide.png は本体画面（最大450点の画面掃引）。点の間隔が粗く見かけの信号も出るため参考。判定には使わない'],
     ['internal_attenuate_dB', m.intAtt],
     ['opt_rbw_above_1GHz', ot.rbw],
@@ -1436,22 +1522,22 @@ function buildCsv(m, a, name) {
   const j0 = (ok) => ok === null ? '判定不可' : (ok ? '基準内' : '超過');
   const j = (ok) => a.invalid ? '測定無効（送信なし）' : j0(ok);
   const js = (ok) => j(ok) + (a.invalid ? '' : floorNote(a));
-  const jo = (ok) => a.oobSkipped ? '測定せず（この帯域は帯域外を測らない設定）' : j(ok);   // v0.5.34：文を一般化
+  const jo = (ok) => a.oobSkipped ? '測定せず（この帯域は帯域外を測らない設定）' : j(ok);   // 文を一般化
   const unkPk = (r, ref = a.carrier) => r ? `${r.f} Hz ${r.c.toFixed(2)} dBm ${(r.c - ref.c).toFixed(2)} dBc ${r.st}` : '';
-  const oobRef = a.carrierOob || a.carrier;   // v0.5.34：帯域外の dBc の基準
+  const oobRef = a.carrierOob || a.carrier;   // 帯域外の dBc の基準
   const res = [
     ['measurement_valid', a.invalid ? 'NO: ' + a.invalid : 'YES'],
     ['pre_carrier_check', m.preCheck ? m.preCheck.text : ''],
     ['post_carrier_check', m.postCheck ? m.postCheck.text : ''],
-    ['pinpoint_carrier_check', m.pinCheck ? m.pinCheck.text : ''],   // v0.5.28
+    ['pinpoint_carrier_check', m.pinCheck ? m.pinCheck.text : ''],
     ['carrier_freq_Hz', a.carrier.f],
     ['carrier_level_raw_dBm', a.carrier.vRaw],
     ['carrier_level_corrected_dBm', a.carrier.c.toFixed(2)],
     ['carrier_ref_source', a.carrier.src || ''],
-    ['carrier_tx_check_corrected_dBm', fmt(a.carrierTx ? a.carrierTx.c : NaN)],   // v0.8.0：送信の確認・電力の確認に使った搬送波（細かい画面の最大）
-    ['spur_judgement_basis', a.wideOnly ? '全域画面のみ（同じ画面の搬送波が基準。搬送波付近・拡大画面・高調波は判定に使わない）' : '全画面（v0.7.1 までと同じ）'],   // v0.8.0
-    ['carrier_level_oob_rbw_corrected_dBm', fmt(a.carrier.c1k)],   // v0.5.34：列名を変更（旧 carrier_level_rbw1k_corrected_dBm。帯域外の画面の RBW は oob_rbw_kHz）
-    ['oob_carrier_ref_corrected_dBm', a.oobPeak || a.carrierOob ? oobRef.c.toFixed(2) : ''],   // v0.5.34：帯域外の dBc の基準
+    ['carrier_tx_check_corrected_dBm', fmt(a.carrierTx ? a.carrierTx.c : NaN)],   // 送信の確認・電力の確認に使った搬送波（細かい画面の最大）
+    ['spur_judgement_basis', a.wideOnly ? '全域画面のみ（同じ画面の搬送波が基準。搬送波付近・拡大画面・高調波は判定に使わない）' : '全画面（v0.7.1 までと同じ）'],
+    ['carrier_level_oob_rbw_corrected_dBm', fmt(a.carrier.c1k)],   // 列名を変更（旧 carrier_level_rbw1k_corrected_dBm。帯域外の画面の RBW は oob_rbw_kHz）
+    ['oob_carrier_ref_corrected_dBm', a.oobPeak || a.carrierOob ? oobRef.c.toFixed(2) : ''],   // 帯域外の dBc の基準
     ['oob_carrier_ref_freq_Hz', a.carrierOob ? oobRef.f : ''],
     ['oob_carrier_ref_source', a.carrierOob ? (oobRef.src || '') : ''],
     ['carrier_level_rbw10k_corrected_dBm', fmt(a.carrier.c10)],
@@ -1477,7 +1563,7 @@ function buildCsv(m, a, name) {
     ['near_peak_freq_Hz', a.nearPeak ? a.nearPeak.f : ''],
     ['near_peak_corrected_dBm', a.nearPeak ? a.nearPeak.c.toFixed(2) : ''],
     ['near_peak_dBc', a.nearPeak ? (a.nearPeak.c - a.carrier.c).toFixed(2) : ''],
-    ['zoom_screen', m.zoomInfo ? m.zoomInfo.text : ''],   // v0.5.34：拡大画面（中心・範囲・RBW、撮らなかったときは理由）
+    ['zoom_screen', m.zoomInfo ? m.zoomInfo.text : ''],   // 拡大画面（中心・範囲・RBW、撮らなかったときは理由）
     ['rescanned_points', a.rescanned],
     ['missing_points_oob', a.missOob.length],
     ['missing_points_spur', a.missSpur.length],
@@ -1485,7 +1571,7 @@ function buildCsv(m, a, name) {
     ['warnings', a.warnings.join(' / ')]
   ];
   for (const r of res) L.push(csvRow(r));
-  // v0.5.9：成績書形式の 1 行
+  // 成績書形式の 1 行
   L.push('');
   L.push('[REPORT]');
   const rr = reportRow(m, a);
@@ -1516,7 +1602,7 @@ function buildCsv(m, a, name) {
     for (const r of a.near) L.push(csvRow([r.fRaw, r.vRaw, r.c.toFixed(2), p.near.rbwKHz, r.bv === null ? '' : r.bv, r.st || '', r.acq || '']));
   }
   if (a.zoom && a.zoom.length) {
-    // v0.5.34：拡大画面のうち判定に使った点（画面のデータそのものは [DATA_SCREEN_zoom]）
+    // 拡大画面のうち判定に使った点（画面のデータそのものは [DATA_SCREEN_zoom]）
     L.push('');
     L.push('[DATA_ZOOM]');
     L.push(csvRow(['range', 'freq_Hz_raw', 'level_dBm_raw', 'level_dBm_corrected', 'rbw_kHz', 'baseline_env_dBm_raw', 'point_status', 'acq']));
@@ -1529,7 +1615,7 @@ function buildCsv(m, a, name) {
     for (const r of a.harm) L.push(csvRow([r.n, r.fRaw, r.vRaw, r.c.toFixed(2), p.harm.rbwKHz, r.bv === null ? '' : r.bv, r.st || '', r.acq || '']));
   }
   if (m.screens && m.screens.length) {
-    // v0.5.7：画面方式の各画面（加工なし）。DATA_OOB / DATA_NEAR / DATA_SPUR は、この画面データのうち判定に使った点（スプリアスは区間の範囲内）
+    // 画面方式の各画面（加工なし）。DATA_OOB / DATA_NEAR / DATA_SPUR は、この画面データのうち判定に使った点（スプリアスは区間の範囲内）
     L.push('');
     L.push('[SCREENS]');
     L.push(csvRow(['screen', 'label', 'start_Hz', 'stop_Hz', 'points', 'step_Hz', 'rbw_kHz', 'waitscan_s', 'capture_s', 'markers_Hz', 'marker_point_offset_Hz', 'marker_readback', 'png', 'spur', 'marker_display']));
@@ -1547,7 +1633,7 @@ function buildCsv(m, a, name) {
     }
   }
   if ((m.pinpoint || []).length) {
-    // v0.5.3：ピンポイント再スキャン（送信中、加工なし）
+    // ピンポイント再スキャン（送信中、加工なし）
     L.push('');
     L.push('[DATA_PINPOINT]');
     L.push(csvRow(['set', 'center_Hz', 'freq_Hz_raw', 'level_dBm_raw', 'level_dBm_corrected', 'rbw_kHz', 'verdict']));
@@ -1676,7 +1762,7 @@ function showCharts(m, a) {
   $('chartSpurTitle').textContent = `スプリアス領域　${p.label}　${lpfTxt}${p.screen ? '　画面方式（各画面450点）' : ''}`;
   const lo = p.bnHz / 2, hi = p.bnHz * 2.5;
   if (!a.oob.length) {
-    // v0.5.7：430MHz帯は帯域外を測らない
+    // 430MHz帯は帯域外を測らない
     $('chartOobTitle').textContent = `帯域外領域　${p.label}：測定せず`;
     const cv = $('chartOob'); cv.getContext('2d').clearRect(0, 0, cv.width, cv.height); delete charts.chartOob;
   } else drawChart('chartOob', {
@@ -1779,7 +1865,7 @@ function updateButtons() {
   for (const id of ['inPttMethod', 'inPttAuto', 'inBw', 'inSink']) $(id).disabled = busy;
   $('inSweepMode').disabled = busy;
   $('btnFolder').disabled = busy;
-  $('btnFolderRestore').disabled = busy;   // v0.5.16
+  $('btnFolderRestore').disabled = busy;
   for (const id of ['inModel', 'inSn', 'inOperator', 'inPower', 'inAtt', 'inCable', 'inFc144', 'inFc430', 'inIntAtt', 'chkRbw300', 'chkNear', 'chkHarm', 'chkKnown', 'chkScreen', 'selOobBands', 'chkSegmented']) $(id).disabled = busy;
   $('btnReport').disabled = busy || !results.length;
 }
@@ -1787,7 +1873,7 @@ function updateButtons() {
 function readInputs(band) {
   const model = $('inModel').value.trim();
   const sn = $('inSn').value.trim();
-  const operator = $('inOperator').value.trim();   // v0.5.10：空欄でも測定できる（成績書を作るときに注意を出す）
+  const operator = $('inOperator').value.trim();   // 空欄でも測定できる（成績書を作るときに注意を出す）
   const powerW = Number($('inPower').value);
   const attDb = Number($('inAtt').value);
   const cableDb = Number($('inCable').value);
@@ -1798,7 +1884,7 @@ function readInputs(band) {
   if (!sn) errs.push('シリアル番号を入力してください');
   if (!(powerW > 0) || powerW > CONFIG.safety.maxPowerW) errs.push(`空中線電力は 0 より大きく ${CONFIG.safety.maxPowerW}W 以下で入力してください`);
   if (!(cableDb >= 0)) errs.push('ケーブル損失を確認してください');
-  if (powerW > 0 && powerW <= CONFIG.safety.maxPowerW && cableDb >= 0 && !safetyCheck()) errs.push(`ZS407 の入力が絶対最大 ${CONFIG.safety.absMaxInputDbm}dBm を超えます。外付けATT を大きくしてください（10W を超える無線機は 50/60dB）`);   // v0.8.3：RF版DM32・DM36 以外も止める
+  if (powerW > 0 && powerW <= CONFIG.safety.maxPowerW && cableDb >= 0 && !safetyCheck()) errs.push(`tinySA の入力が絶対最大 ${CONFIG.safety.absMaxInputDbm}dBm を超えます。外付けATT を大きくしてください（10W を超える無線機は 50/60dB）`);   // RF版DM32・DM36 以外も止める
   if (!(fcMHz >= p.bandMinMHz && fcMHz <= p.bandMaxMHz)) errs.push(`${p.label}の送信周波数は ${p.bandMinMHz}〜${p.bandMaxMHz}MHz で入力してください`);
   if (!rootDir) errs.push('保存先フォルダを選択してください');
   const intAtt = readIntAtt();
@@ -1821,7 +1907,7 @@ function safetyCheck() {
   const box = $('safetyMsg');
   if (!(powerW > 0)) { box.innerHTML = ''; return true; }
   const inDbm = wToDbm(powerW) - att - cable;
-  const s = `送信 ${wToDbm(powerW).toFixed(1)}dBm − ATT ${att}dB − ケーブル ${cable}dB → ZS407 入力 約 ${inDbm.toFixed(1)}dBm`;
+  const s = `送信 ${wToDbm(powerW).toFixed(1)}dBm − ATT ${att}dB − ケーブル ${cable}dB → tinySA 入力 約 ${inDbm.toFixed(1)}dBm`;
   if (inDbm > CONFIG.safety.absMaxInputDbm) {
     box.innerHTML = `<span class="status ng">危険：${s}（絶対最大 ${CONFIG.safety.absMaxInputDbm}dBm 超過。測定できません）</span>`;
     return false;
@@ -1884,7 +1970,7 @@ class Aioc {
 
   async setDtr(on) { await this.port.setSignals({ dataTerminalReady: !!on, requestToSend: false }); }
 
-  // v0.5.14：同じポートを別の速度でつなぎ直す（ポートの選択画面は出さない）
+  // 同じポートを別の速度でつなぎ直す（ポートの選択画面は出さない）
   async reopen(baud) {
     const port = this.port;
     try { await this.setDtr(false); } catch (e) { /* ignore */ }
@@ -2000,7 +2086,7 @@ class Aioc {
 class MockAioc {
   constructor() { this.baud = 0; this.dtr = false; this.st = { state: 'idle', vfo: '0', hz: 433000000, mode: 'dmr', power: 0, bw: '12k5', mic: 5 }; }
   async open(baud) { this.baud = baud; }
-  async reopen(baud) { this.baud = baud; }   // v0.5.14
+  async reopen(baud) { this.baud = baud; }
   async setDtr(on) { this.dtr = !!on; this.st.state = on ? 'tx' : 'idle'; }
   async close() { this.dtr = false; }
   async view(section) {
@@ -2031,10 +2117,10 @@ function currentRadio() {
 }
 
 // 実際に使う PTT 方式：'manual' / 'dtr' / 'debuglink'
-// v0.5.14：無線機に合わせた AIOC の速度（RF版DM32 のデバッグリンクは 115200、ほかは 38400）
+// 無線機に合わせた AIOC の速度（RF版DM32 のデバッグリンクは 115200、ほかは 38400）
 function aiocBaudFor(rm) { return rm.autoSet === 'debuglink' ? CONFIG.aioc.baudRfDm32 : CONFIG.aioc.baudDefault; }
 function aiocStatusText(baud) { return `接続済み ${baud}bps（${baud === CONFIG.aioc.baudRfDm32 ? 'RF版DM32・DM36 用' : 'DTR の PTT 用'}）${MOCK ? '（模擬）' : ''}`; }
-// v0.5.14：接続中の AIOC の速度が選んだ無線機と違えば、同じポートでつなぎ直す。失敗したら false
+// 接続中の AIOC の速度が選んだ無線機と違えば、同じポートでつなぎ直す。失敗したら false
 async function ensureAiocBaud(rm) {
   if (!aioc) return true;
   const need = aiocBaudFor(rm);
@@ -2060,7 +2146,7 @@ async function ensureAiocBaud(rm) {
 function resolvePttMode(rm) {
   if (rm.ptt === 'manual') return 'manual';
   if (rm.ptt === 'choose') return $('inPttAuto').value === '1' ? 'dtr' : 'manual';
-  if (rm.autoSet === 'debuglink') return 'debuglink';   // v0.5.1：RF版DM32 の PTT はシリアル線と共用のため DTR では送信しない（RF hardware-dm32.md 6.2）
+  if (rm.autoSet === 'debuglink') return 'debuglink';   // RF版DM32 の PTT はシリアル線と共用のため DTR では送信しない（RF hardware-dm32.md 6.2）
   return 'dtr';
 }
 
@@ -2116,14 +2202,14 @@ async function rfDm32Setup(fcHz, keepMic = false) {
   if (!ok) throw new Error('無線機の設定と読み戻しが一致しません: ' + summary);
   if (Number(core.tot_s) > 0 && Number(core.tot_s) < CONFIG.tx.maxTxS) log(`注意: 無線機の TOT ${core.tot_s}秒 が送信上限 ${CONFIG.tx.maxTxS}秒 より短い`);
   if (core.can_tx !== undefined && core.can_tx !== '1') throw new Error(`無線機が送信できない状態です（tx_deny=${core.tx_deny}）`);
-  // v0.5.0：測定中だけマイクゲインを最低に（RADIO op 24 id 29、RAM のみ。測定後に元の値へ戻す）
+  // 測定中だけマイクゲインを最低に（RADIO op 24 id 29、RAM のみ。測定後に元の値へ戻す）
   const mic = { before: null, during: null, board: null, restored: false, note: '' };
   try {
     const f7 = await aioc.view(7);
     mic.board = f7['set.mic_gain_board'] ?? null;
     if (f7['set.mic_gain'] === undefined) {
       mic.note = 'set.mic_gain が読めないため変更せず';
-    } else if (keepMic) {   // v0.6.3：スプリアス領域を変調するときは下げない（ユーザー指定 2026-12-18）
+    } else if (keepMic) {   // スプリアス領域を変調するときは下げない
       mic.during = Number(f7['set.mic_gain']);
       mic.note = 'スプリアス領域を変調するため変更せず';
     } else {
@@ -2200,7 +2286,7 @@ async function listSinks() {
     if (d.deviceId === 'default' || d.deviceId === '') continue;
     const o = document.createElement('option'); o.value = d.deviceId; o.textContent = d.label || d.deviceId; sel.appendChild(o);
   }
-  // v0.6.3：変調音の出力先も同じ一覧（AIOC があれば初期の選択にする）
+  // 変調音の出力先も同じ一覧（AIOC があれば初期の選択にする）
   const ms = $('inModSink');
   if (ms) {
     const keep = ms.value;
@@ -2218,7 +2304,7 @@ async function listSinks() {
   checkSink(def ? def.label : '');
 }
 
-// v0.6.3：変調音（1kHz 正弦波）。start で鳴らし続け、stop で止める
+// 変調音（1kHz 正弦波）。start で鳴らし続け、stop で止める
 
 const modTone = {
   ctx: null, osc: null,
@@ -2281,21 +2367,21 @@ function effectivePreset(band, opts, fcHz) {
   const base = PRESETS[band];
   const p = { ...base, spur: { ...base.spur, ranges: base.spur.ranges.map((r) => ({ ...r })) }, unverified: base.unverified.slice() };
   p.opts = { rbw300: !!opts.rbw300, near: !!opts.near, harm: !!opts.harm, known: !!opts.known, screen: !!opts.screen, segmented: !!opts.segmented, oobBands: Array.isArray(opts.oobBands) ? opts.oobBands.slice() : null };
-  // v0.5.7：画面方式では搬送波付近の画面を必ず撮り（写真と搬送波の基準）、高調波の測り直しはしない（高調波は点に乗せてマーカーを置く）
+  // 画面方式では搬送波付近の画面を必ず撮り（写真と搬送波の基準）、高調波の測り直しはしない（高調波は点に乗せてマーカーを置く）
   p.screen = p.opts.screen;
   if (p.screen) { p.opts.near = true; p.opts.harm = false; }
-  // v0.5.7：帯域外は 144MHz帯だけ測る（ユーザー指定 2026-12-15）。v0.5.33：画面で選んだ帯域（oobBands）だけ測る。古い呼び出し（oob430）は従来どおり
+  // 帯域外は 144MHz帯だけ測る。v0.5.33：画面で選んだ帯域（oobBands）だけ測る。古い呼び出し（oob430）は従来どおり
   p.oobOn = p.opts.oobBands ? p.opts.oobBands.includes(band) : (CONFIG.oobBands.includes(band) || !!opts.oob430);
   if (!p.oobOn) p.opts.near = true;   // 搬送波の基準を得るため
   if (p.opts.rbw300) {
     for (const r of p.spur.ranges) if (r.startHz >= 1e9) { r.rbwKHz = CONFIG.options.rbwAbove1G.rbwKHz; r.stepHz = CONFIG.options.rbwAbove1G.stepHz; }
   }
-  // v0.5.9：画面方式で「区間ごとの画面」がオフなら、スプリアス領域を全域 1 画面（RBW 100kHz）にする
+  // 画面方式で「区間ごとの画面」がオフなら、スプリアス領域を全域 1 画面（RBW 100kHz）にする
   p.fullRange = p.screen && !p.opts.segmented;
   if (p.fullRange) {
     const fr = CONFIG.screen.fullRange, rg = fr[band];
     p.spur = { ...p.spur, ranges: [{ startHz: rg.startHz, stopHz: rg.stopHz, rbwKHz: fr.rbwKHz, stepHz: (rg.stopHz - rg.startHz) / (CONFIG.screen.points - 1) }] };
-    p.unverified.push(`スプリアス領域は全域 ${fmtHz(rg.startHz)}〜${fmtHz(rg.stopHz)} を RBW ${fr.rbwKHz}kHz の 1 画面（表6の区分とは異なる。ユーザー了承 2026-12-15）`);
+    p.unverified.push(`スプリアス領域は全域 ${fmtHz(rg.startHz)}〜${fmtHz(rg.stopHz)} を RBW ${fr.rbwKHz}kHz の 1 画面（表6の区分とは異なる）`);
   }
   p.near = p.opts.near ? { ...CONFIG.options.near } : null;
   p.harm = null;
@@ -2306,20 +2392,20 @@ function effectivePreset(band, opts, fcHz) {
     for (let n = 2; n * fcHz + h.halfSpanHz <= maxStop; n++) ns.push(n);
     p.harm = { ...h, ns };
   }
-  if (p.screen) p.unverified.push('画面方式：画面の掃引（最大450点）の点だけで判定するため、点と点の間の信号は見ていない（ユーザー了承 2026-12-15）。fc と高調波は点に乗せている');
-  // v0.5.21：全域 1 画面（RBW 100kHz 一つ）のときは区間の途中で RBW を変えないため、高調波の測り直しをしたときだけ出す
-  if ((!p.fullRange && (p.opts.rbw300 || p.opts.near)) || p.opts.harm) p.unverified.push('RBW を区間の途中で変える方式（1GHz超 300kHz・搬送波付近・高調波の測り直し）が規定上認められるか');
+  if (p.screen) p.unverified.push('画面方式では最大 450 点を判定します。測定点の間にある信号は見落とすことがあります');
+  // 全域 1 画面（RBW 100kHz 一つ）のときは区間の途中で RBW を変えないため、高調波の測り直しをしたときだけ出す
+  if ((!p.fullRange && (p.opts.rbw300 || p.opts.near)) || p.opts.harm) p.unverified.push('区間内で RBW を変えた測定結果の扱いは提出先に確認してください');
   return p;
 }
 
 function readOpts() { return { rbw300: $('chkRbw300').checked, near: $('chkNear').checked, harm: $('chkHarm').checked, known: $('chkKnown').checked, screen: $('chkScreen').checked, segmented: $('chkSegmented').checked, oobBands: oobBandsFromSel() }; }
-// v0.5.33：画面の選択「帯域外を測る帯域」→ 帯域の一覧
+// 画面の選択「帯域外を測る帯域」→ 帯域の一覧
 function oobBandsFromSel() { const v = $('selOobBands').value; return v === 'both' ? ['144MHz', '430MHz'] : [v]; }
 
 // ベースラインと測定で一致が必要な条件（内蔵ATT と 1GHz超の RBW）
-// v0.5.5：測定器の機種も照合する（ZS407 と ZS405 のベースラインを取り違えないため）
-// v0.5.7：画面方式のベースラインは別物（点の位置が違う）なので mode=screen を付ける。従来方式は v0.5.6 までと同じ文字列（古いベースラインもそのまま使える）
-function condSig(p, intAtt, saModel) { return `dev=${saModel || currentSaModel()};att=${intAtt};rbw300=${p.opts && p.opts.rbw300 ? 1 : 0}${p.screen ? ';mode=screen' : ''}${p.fullRange ? ';full=1' : ''};oob=${p.oobOn ? p.oob.rbwKHz : 'off'}`; }   // v0.5.9：全域 1 画面は ;full=1。v0.5.34：帯域外の RBW（測らないときは off）。RBW 1kHz の古いベースラインは使わない
+// 測定器の機種も照合する（ZS407 と ZS405 のベースラインを取り違えないため）
+// 画面方式のベースラインは別物（点の位置が違う）なので mode=screen を付ける。従来方式は v0.5.6 までと同じ文字列（古いベースラインもそのまま使える）
+function condSig(p, intAtt, saModel) { return `dev=${saModel || currentSaModel()};att=${intAtt};rbw300=${p.opts && p.opts.rbw300 ? 1 : 0}${p.screen ? ';mode=screen' : ''}${p.fullRange ? ';full=1' : ''};oob=${p.oobOn ? p.oob.rbwKHz : 'off'}`; }   // 全域 1 画面は ;full=1。v0.5.34：帯域外の RBW（測らないときは off）。RBW 1kHz の古いベースラインは使わない
 
 function optText(p) {
   const o = CONFIG.options;
@@ -2330,7 +2416,7 @@ function optText(p) {
     spurLayout: p.fullRange ? `全域 1 画面 ${fmtHz(p.spur.ranges[0].startHz)}〜${fmtHz(p.spur.ranges[0].stopHz)} RBW ${p.spur.ranges[0].rbwKHz}kHz ${CONFIG.screen.points}点` : (p.screen ? '区間ごとの画面（表6の RBW）' : '区間ごとの細かい掃引（表6の RBW）'),
     spur: `本体のスプリアス除去 搬送波付近 spur ${CONFIG.spurRemoval.near}、その他 spur ${CONFIG.spurRemoval.default}（fc−625kHz は ZS407 起因と確認：2026-12-15）`,
     screen: p.screen ? `ON 画面方式（各画面 ${CONFIG.screen.points}点を waitscan で1回掃引し、その画面のデータで判定。fc・高調波は点に乗せてマーカー）` : 'OFF（従来の scan による細かい掃引）',
-    oob: p.oobOn ? 'ON' : 'OFF（この帯域は帯域外を測らない）',   // v0.5.33：帯域を選べるようにしたため文を一般化
+    oob: p.oobOn ? 'ON' : 'OFF（この帯域は帯域外を測らない）',   // 帯域を選べるようにしたため文を一般化
     known: p.opts.known ? `ON ${CONFIG.knownArtifacts.map((k) => `${k.id}（${k.device} fc${k.offsetHz >= 0 ? '+' : '−'}${Math.abs(k.offsetHz) / 1e3}kHz ±${k.halfWidthHz / 1e3}kHz）`).join(' ')}` : 'OFF'
   };
 }
@@ -2344,7 +2430,7 @@ function scanStepCount(p) {
   return n;
 }
 
-// v0.5.3：ピンポイント再スキャンの判定。細かい掃引のピークが基準を超え、ピークから ±RBW/2 の点の落ち方が realDropDb 以内なら実在の信号
+// ピンポイント再スキャンの判定。細かい掃引のピークが基準を超え、ピークから ±RBW/2 の点の落ち方が realDropDb 以内なら実在の信号
 function pinVerdict(pp, rule, carrierC, corr) {
   const rows = pp.rows || [];
   if (!rows.length) return { real: false, text: 'データなし' };
@@ -2357,24 +2443,24 @@ function pinVerdict(pp, rule, carrierC, corr) {
   const lo = pk.f - half >= rows[0].f - 1 ? at(pk.f - half) : null;
   const hi = pk.f + half <= rows[rows.length - 1].f + 1 ? at(pk.f + half) : null;
   const drops = [lo, hi].filter((r) => r).map((r) => pk.v - r.v);
-  const real = drops.length > 0 && Math.max(...drops) <= CONFIG.pinpoint.realDropDb;   // v0.5.4：両側（ある側すべて）とも落ち方が小さいときだけ実在
+  const real = drops.length > 0 && Math.max(...drops) <= CONFIG.pinpoint.realDropDb;   // 両側（ある側すべて）とも落ち方が小さいときだけ実在
   return { real, text: `${real ? 'RBW の幅の山' : 'RBW より細い'}（ピーク ${(pk.f / 1e6).toFixed(5)}MHz ${(c - carrierC).toFixed(1)}dBc、±RBW/2 の落ち ${drops.map((d) => d.toFixed(1)).join('/')}dB）` };
 }
 
-// v0.5.3：送信中に、ピンポイント再スキャンする点を選ぶ（超過していて、両隣より minDb 以上高い点。高い順に maxPoints まで）
+// 送信中に、ピンポイント再スキャンする点を選ぶ（超過していて、両隣より minDb 以上高い点。高い順に maxPoints まで）
 function pinpointCandidates(p, inp, oobData, nearData, spurData, band, preCheck) {
   const cls = limitClass(inp.powerW);
   if (!cls) return [];
   const corr = inp.attDb + inp.cableDb;
   let cc = -Infinity, cf = inp.fcNominalHz;
   for (const r of [...oobData, ...nearData]) if (Math.abs(r.f - inp.fcNominalHz) <= p.bnHz / 2 && r.v + corr > cc) { cc = r.v + corr; cf = r.f; }
-  // v0.5.7：解析と同じく、送信の確認（RBW 10kHz）の値も搬送波の基準に含める（基準が低いと余計な点まで測り直すため）
+  // 解析と同じく、送信の確認（RBW 10kHz）の値も搬送波の基準に含める（基準が低いと余計な点まで測り直すため）
   if (preCheck && isFinite(preCheck.v) && Math.abs(preCheck.f - inp.fcNominalHz) <= p.bnHz / 2 && preCheck.v + corr > cc) cc = preCheck.v + corr;
-  // v0.5.34：帯域外の基準は帯域外の画面の搬送波（解析と同じ。CONFIG.analysis.oobRefSameScreen）
+  // 帯域外の基準は帯域外の画面の搬送波（解析と同じ。CONFIG.analysis.oobRefSameScreen）
   let ccOob = -Infinity;
   for (const r of oobData) if (Math.abs(r.f - inp.fcNominalHz) <= p.bnHz / 2 && r.v + corr > ccOob) ccOob = r.v + corr;
   if (!CONFIG.analysis.oobRefSameScreen || !isFinite(ccOob)) ccOob = cc;
-  // v0.8.0：全域画面だけで判定するときは、スプリアスの基準を解析と同じく全域画面の搬送波にする
+  // 全域画面だけで判定するときは、スプリアスの基準を解析と同じく全域画面の搬送波にする
   const wideOnly = !!(CONFIG.analysis.spurWideOnly && spurData && spurData.length);
   if (wideOnly) {
     let cw = -Infinity;
@@ -2397,18 +2483,18 @@ function pinpointCandidates(p, inp, oobData, nearData, spurData, band, preCheck)
   };
   const lo = p.bnHz / 2, hi = p.bnHz * 2.5, ex = p.spur.excludeHalfWidthHz;
   if (oobData.length) pick(oobData, cls.oob, (r) => { const d = Math.abs(r.f - cf); return d >= lo && d <= hi; }, 'oob', p.oob.rbwKHz * 1000, ccOob);
-  if (p.near && !wideOnly) {   // v0.8.0：搬送波付近の画面は判定しないので測り直さない
+  if (p.near && !wideOnly) {   // 搬送波付近の画面は判定しないので測り直さない
     const kn = p.opts && p.opts.known ? CONFIG.knownArtifacts.filter((k) => k.device === currentSaModel()) : [];
     pick(nearData, cls.spur, (r) => Math.abs(r.f - cf) > ex && !kn.some((k) => Math.abs(r.f - (cf + k.offsetHz)) <= k.halfWidthHz), 'near', p.near.rbwKHz * 1000);
   }
-  // v0.5.6：広い掃引の超過も対象（同じ RBW で ±RBW を 21 点）。外来電波の帯域・既知の信号・帯域内除外・搬送波の除外幅は除く
+  // 広い掃引の超過も対象（同じ RBW で ±RBW を 21 点）。外来電波の帯域・既知の信号・帯域内除外・搬送波の除外幅は除く
   const bl0 = baselines[band] || null;
   const bl = bl0 && bl0.sig === condSig(p, inp.intAtt) ? bl0 : null;
   const blSpur = bl && (!p.screen || bl.fcHz === inp.fcNominalHz) ? new Map(bl.spurData.map((r) => [`${r.range}:${r.fRaw}`, r.ve ?? r.v])) : null;
   const knw = p.opts && p.opts.known ? CONFIG.knownArtifacts.filter((k) => k.device === currentSaModel()) : [];
   for (const r of spurData || []) {
     const rg = p.spur.ranges[r.range];
-    const exw = p.near && !wideOnly ? Math.max(ex, p.near.halfSpanHz) : ex + CONFIG.analysis.wideExcludeRbwMult * rg.rbwKHz * 1000;   // v0.8.0
+    const exw = p.near && !wideOnly ? Math.max(ex, p.near.halfSpanHz) : ex + CONFIG.analysis.wideExcludeRbwMult * rg.rbwKHz * 1000;
     if (Math.abs(r.f - cf) <= exw) continue;
     if ((CONFIG.ambientBands || []).some((b) => r.f >= b.startHz && r.f <= b.stopHz)) continue;
     if (knw.some((k) => Math.abs(r.f - (cf + k.offsetHz)) <= k.halfWidthHz)) continue;
@@ -2429,10 +2515,10 @@ async function runPinpoint(cands, onStep, onOob = null) {
   for (let i = 0; i < cands.length; i++) {
     const cd = cands[i];
     checkAbort();
-    if (onOob) await onOob(cd.set === 'oob');   // v0.6.3：帯域外の点は変調音を止めて（無変調で）測り直す
+    if (onOob) await onOob(cd.set === 'oob');   // 帯域外の点は変調音を止めて（無変調で）測り直す
     onStep(`ピンポイント再スキャン ${i + 1}/${cands.length}（${(cd.centerHz / 1e6).toFixed(4)}MHz ±${cd.rbwHz / 1e3}kHz）`);
     await dev.setRbw(cd.rbwHz / 1000);
-    // v0.5.8：搬送波付近の点は、その画面と同じスプリアス除去で測り直す
+    // 搬送波付近の点は、その画面と同じスプリアス除去で測り直す
     cd.spur = cd.set === 'near' ? CONFIG.spurRemoval.near : CONFIG.spurRemoval.default;
     await setSpur(cd.spur);
     cd.rows = await dev.scan(cd.centerHz - cd.rbwHz, cd.centerHz + cd.rbwHz, n);
@@ -2441,7 +2527,7 @@ async function runPinpoint(cands, onStep, onOob = null) {
   return cands;
 }
 
-// v0.5.1：送信の確認。fc±halfSpan を短く掃引し、ピークが fc±BN/2 以内で、補正後が「入力した電力 − minBelowPowerDb」以上なら OK
+// 送信の確認。fc±halfSpan を短く掃引し、ピークが fc±BN/2 以内で、補正後が「入力した電力 − minBelowPowerDb」以上なら OK
 async function carrierCheck(p, inp, tries, label) {
   const cc = CONFIG.carrierCheck;
   const corr = inp.attDb + inp.cableDb;
@@ -2457,7 +2543,7 @@ async function carrierCheck(p, inp, tries, label) {
     const c = pk ? pk.v + corr : -Infinity;
     const df = pk ? pk.f - inp.fcNominalHz : NaN;
     const ok = !!pk && Math.abs(df) <= p.bnHz / 2 && c >= minC;
-    const med = rows.length ? median(rows.map((r) => r.v)) : NaN;   // v0.6.1：搬送波が「見えるが低い」かの目安
+    const med = rows.length ? median(rows.map((r) => r.v)) : NaN;   // 搬送波が「見えるが低い」かの目安
     last = { ok, tries: t, f: pk ? pk.f : NaN, v: pk ? pk.v : NaN, vRaw: pk ? pk.vRaw : '', c, minC, inBand: !!pk && Math.abs(df) <= p.bnHz / 2, aboveMedDb: pk ? pk.v - med : NaN, text: `${label} ${t}/${tries}: ${pk ? `${(pk.f / 1e6).toFixed(4)}MHz ${c.toFixed(1)}dBm` : 'データなし'}（基準 ${minC.toFixed(1)}dBm 以上・fc±${p.bnHz / 2000}kHz 以内）${ok ? ' OK' : ' NG'}` };
     log('送信の確認 ' + last.text);
     if (ok) return last;
@@ -2466,7 +2552,7 @@ async function carrierCheck(p, inp, tries, label) {
   return last;
 }
 
-// v0.5.8：本体のスプリアス除去の切り替え（変わるときだけ送る）。各掃引の最初に spurState = null で既知の状態にする
+// 本体のスプリアス除去の切り替え（変わるときだけ送る）。各掃引の最初に spurState = null で既知の状態にする
 let spurState = null;
 async function setSpur(mode) {
   if (!mode || spurState === mode) return;
@@ -2475,7 +2561,7 @@ async function setSpur(mode) {
   log(`本体のスプリアス除去: spur ${mode}`);
 }
 
-// v0.5.9：本体に ext_gain −corrDb を設定し、値も補正後になったかを雑音で確かめる（送信前に呼ぶ）。refDbm は画面の基準レベル
+// 本体に ext_gain −corrDb を設定し、値も補正後になったかを雑音で確かめる（送信前に呼ぶ）。refDbm は画面の基準レベル
 async function applyExtGain(corrDb, refDbm) {
   extGainEff = 0;
   const cfg = CONFIG.extGain;
@@ -2505,7 +2591,7 @@ async function applyExtGain(corrDb, refDbm) {
   return { applied: false, db: 0, text };
 }
 
-// v0.5.9：ext_gain を 0、画面の基準レベルを自動に戻す
+// ext_gain を 0、画面の基準レベルを自動に戻す
 async function resetExtGain() {
   const was = extGainEff;
   extGainEff = 0;
@@ -2595,7 +2681,7 @@ function screenPlan(p, fcHz) {
   const N = CONFIG.screen.points;
   const plan = [];
   if (p.oobOn) {
-    // 帯域の境 fc±BN/2 を点に乗せ、マーカーは fc と fc±BN/2（ユーザー指定 2026-12-15）。
+    // 帯域の境 fc±BN/2 を点に乗せ、マーカーは fc と fc±BN/2。
     // 間隔 = (BN/2) ÷ 整数で、fc±2.5BN（測定範囲）が画面に入る最大の間隔（画面は ±2.5BN よりわずかに広い）
     const bn = p.bnHz;
     const k = N / 2 - 1;
@@ -2619,14 +2705,14 @@ function screenPlan(p, fcHz) {
     const mk = hs.filter((h) => h >= g.startHz + g.stepHz && h <= g.stopHz - 2 * g.stepHz).slice(0, CONFIG.screen.maxMarkers);
     plan.push({ id: `spur${ri + 1}`, kind: 'spur', range: ri, label: `スプリアス ${fmtHz(r.startHz)}〜${fmtHz(r.stopHz)}`, rbwKHz: r.rbwKHz, ...g, nomStart: r.startHz, nomStop: r.stopHz, markers: mk, spur: CONFIG.spurRemoval.default });
   });
-  // v0.5.8：マーカー1が搬送波（fc）の画面は 2 番以降をマーカー1との差（dBc）表示、それ以外は全マーカーを絶対値表示（ユーザー了承 2026-12-15）
+  // マーカー1が搬送波（fc）の画面は 2 番以降をマーカー1との差（dBc）表示、それ以外は全マーカーを絶対値表示
   for (const sc of plan) sc.delta1 = sc.markers.length > 1 && Math.abs(sc.markers[0] - fcHz) < 1;
   return plan;
 }
 
 function fmtHz(f) { return f >= 1e9 ? `${+(f / 1e9).toFixed(3)}GHz` : (f >= 1e6 ? `${+(f / 1e6).toFixed(3)}MHz` : `${+(f / 1e3).toFixed(3)}kHz`); }
 
-// v0.5.34：帯域外の画面のマーカー。1 = 搬送波のピークの点（fc±BN/2 の最大）、2・3 = 設定どおり（fc±BN/2）、4 = 判定範囲（ピークから BN/2〜2.5BN）の最大の点
+// 帯域外の画面のマーカー。1 = 搬送波のピークの点（fc±BN/2 の最大）、2・3 = 設定どおり（fc±BN/2）、4 = 判定範囲（ピークから BN/2〜2.5BN）の最大の点
 // FW は先頭の点と最後の 2 点にマーカーを置けない（main.c set_marker_frequency）ので、その点は外す
 function oobScreenMarkers(p, fcHz, rows, planned) {
   const n = rows.length;
@@ -2641,7 +2727,7 @@ function oobScreenMarkers(p, fcHz, rows, planned) {
   return { markers, note: `マーカー1は搬送波のピーク${iw >= 0 ? `、マーカー${markers.length}は判定範囲で最も高い点` : ''}` };
 }
 
-// v0.5.34：拡大画面の範囲。中心 centerHz・幅 CONFIG.screen.zoom.spanHz を、スプリアス領域（全域 1 画面の判定範囲）の中に収める。RBW は全域の画面と同じ
+// 拡大画面の範囲。中心 centerHz・幅 CONFIG.screen.zoom.spanHz を、スプリアス領域（全域 1 画面の判定範囲）の中に収める。RBW は全域の画面と同じ
 function zoomPlan(p, centerHz) {
   const rg = p.spur.ranges[0];
   const N = CONFIG.screen.points;
@@ -2655,7 +2741,7 @@ function zoomPlan(p, centerHz) {
     nomStart: rg.startHz, nomStop: rg.stopHz, centerHz, spur: CONFIG.spurRemoval.default, delta1: false };
 }
 
-// v0.5.34：拡大画面を 1 枚掃引する（送信中）。マーカーは判定範囲（搬送波の除外幅の外・外来電波と既知の信号の範囲を除く）の最大の点に 1 個（絶対値）
+// 拡大画面を 1 枚掃引する（送信中）。マーカーは判定範囲（搬送波の除外幅の外・外来電波と既知の信号の範囲を除く）の最大の点に 1 個（絶対値）
 async function runZoom(p, fcHz, centerHz, onStep, opt = {}) {
   const N = CONFIG.screen.points;
   const sc = zoomPlan(p, centerHz);
@@ -2698,7 +2784,7 @@ async function runZoom(p, fcHz, centerHz, onStep, opt = {}) {
   return { ...sc, markers, markerNote: '判定範囲で最も高い点', points: N, sweepS, captureS, totalS: (performance.now() - t0) / 1000, rows, mkIdx, offs, markerReplies, rgb };
 }
 
-// v0.5.34：拡大画面の中心。送信中に取ったデータを仮に解析し、成績書の代表点（判定した点の最大。搬送波付近の画面は除く）を選ぶ
+// 拡大画面の中心。送信中に取ったデータを仮に解析し、成績書の代表点（判定した点の最大。搬送波付近の画面は除く）を選ぶ
 function zoomCenter(m) {
   const a = analyze(m);
   if (a.invalid || !a.cls) return null;
@@ -2715,9 +2801,9 @@ async function runScreens(p, fcHz, onStep, intAtt, opt = {}) {
   for (const c of p.preCommands) { log('送信: ' + c); await dev.send(c); }
   spurState = null;
   const oobData = [], nearData = [], spurData = [], screens = [];
-  for (let sc of screenPlan(p, fcHz)) {   // v0.5.34：帯域外の画面はマーカーを差し替えるため let
+  for (let sc of screenPlan(p, fcHz)) {   // 帯域外の画面はマーカーを差し替えるため let
     checkAbort();
-    if (sc.kind !== 'oob' && opt.beforeSpur) { const f = opt.beforeSpur; opt.beforeSpur = null; await f(sc); }   // v0.6.3：帯域外の画面の後（スプリアス領域の最初の画面の前）で 1 回
+    if (sc.kind !== 'oob' && opt.beforeSpur) { const f = opt.beforeSpur; opt.beforeSpur = null; await f(sc); }   // 帯域外の画面の後（スプリアス領域の最初の画面の前）で 1 回
     onStep(`画面 ${sc.label} 掃引中（RBW ${sc.rbwKHz}kHz${sc.spur !== CONFIG.spurRemoval.default ? `、spur ${sc.spur}` : ''}）`);
     const t0 = performance.now();
     await setSpur(sc.spur);
@@ -2733,8 +2819,8 @@ async function runScreens(p, fcHz, onStep, intAtt, opt = {}) {
       log(`画面 ${sc.label}：データが揃いません（frequencies ${rd.f.length} / data ${rd.v.length} / 期待 ${N}）${t < CONFIG.screen.retries ? '。取り直します' : ''}`);
       if (t === CONFIG.screen.retries) throw new Error(`画面 ${sc.label} のデータが取得できません`);
     }
-    const rows = rd.f.map((fr, i) => ({ fRaw: fr, f: Number(fr), vRaw: rd.v[i], v: Number(rd.v[i]) + extGainEff }));   // v0.5.9：v は入力端子の値
-    // v0.5.34：帯域外の画面は、マーカー1を搬送波のピークの点（fc±BN/2 の最大）にし、判定範囲（BN/2〜2.5BN）で最も高い点のマーカーを足す（JARD の成績書と同じ形。ユーザー了承 2026-12-17）
+    const rows = rd.f.map((fr, i) => ({ fRaw: fr, f: Number(fr), vRaw: rd.v[i], v: Number(rd.v[i]) + extGainEff }));   // v は入力端子の値
+    // 帯域外の画面は、マーカー1を搬送波のピークの点（fc±BN/2 の最大）にし、判定範囲（BN/2〜2.5BN）で最も高い点のマーカーを足す（JARD の成績書と同じ形）
     if (sc.kind === 'oob' && CONFIG.screen.oobWorstMarker) {
       const om = oobScreenMarkers(p, fcHz, rows, sc.markers);
       sc = { ...sc, markers: om.markers, markerNote: om.note };
@@ -2791,7 +2877,7 @@ async function baselineMeasure(band) {
     checkDeviceRange(p);
     if (ptt.on) await ptt.release();
     setGuide(`ベースライン測定中（${p.label}）：無線機は送信しないでください。`, 'warn');
-    // v0.5.9：測定と同じく ext_gain を設定（データは入力端子の値に戻して使うので、ベースラインの値は ext_gain によらない）
+    // 測定と同じく ext_gain を設定（データは入力端子の値に戻して使うので、ベースラインの値は ext_gain によらない）
     const blExt = await applyExtGain(Number($('inAtt').value) + Number($('inCable').value), refLevelFor(Number($('inPower').value) || 5));
     const at = new Date();
     const N = Math.max(1, CONFIG.baseline.sweeps);
@@ -2803,7 +2889,7 @@ async function baselineMeasure(band) {
       runs.push(p.screen ? await runScreens(p, fcHz, st, intAtt.v, { capture: false }) : await runScans(p, fcHz, st, intAtt.v));
     }
     setProgress(total, total, 'ベースライン 取得完了');
-    // v0.5.0：各点の最大値（N回）と前後 neighborPts 点の最大値＝上側の包絡線（ve）。元の値（各回の raw）は raws に残す
+    // 各点の最大値（N回）と前後 neighborPts 点の最大値＝上側の包絡線（ve）。元の値（各回の raw）は raws に残す
     const k = CONFIG.baseline.neighborPts;
     const oobData = envelope(runs.map((r) => r.oobData), (r) => r.fRaw, () => 0, k);
     const spurData = envelope(runs.map((r) => r.spurData), (r) => `${r.range}:${r.fRaw}`, (r) => r.range, k);
@@ -2822,7 +2908,7 @@ async function baselineMeasure(band) {
     log('ベースライン エラー: ' + e.message);
     setGuide(`ベースライン測定を中断しました（${e.message}）`, 'ng');
   } finally {
-    await resetExtGain();   // v0.5.9
+    await resetExtGain();
     busy = false;
     $('btnAbort').disabled = true;
     updateButtons();
@@ -2862,7 +2948,7 @@ async function saveBaselineCsv(bl, p0) {
     ['measured_at', isoLocal(bl.at)], ['band', bl.band], ['fc_Hz', bl.fcHz], ['device_model', bl.saModel],
     ['device_version', (dev._version || '').replace(/\r?\n/g, ' / ')], ['internal_attenuate_dB', bl.intAtt], ['transmitting', 'NO（送信なし）'],
     ['opt_rbw_above_1GHz', optText(p).rbw], ['opt_near_carrier_scan', optText(p).near], ['opt_harmonic_rescan', optText(p).harm], ['acquisition_method', optText(p).screen], ['spur_screen_layout', optText(p).spurLayout], ['baseline_condition', bl.sig],
-    ['analyzer_ext_gain_dB', bl.extGain ? bl.extGain.db : 0], ['level_note', 'level_dBm_raw_sN は ZS407 が返した値そのまま。envelope_dBm は入力端子の値（raw + analyzer_ext_gain_dB）'],
+    ['analyzer_ext_gain_dB', bl.extGain ? bl.extGain.db : 0], ['level_note', 'level_dBm_raw_sN は tinySA の応答値。envelope_dBm は入力端子の値（raw + analyzer_ext_gain_dB）'],
     ...issueInfoRows(bl.issues),
     ['sweeps', bl.sweeps || 1], ['envelope', `max of ${bl.sweeps || 1} sweeps, ±${CONFIG.baseline.neighborPts} points（envelope_dBm）`]
   ]) L.push(csvRow(r));
@@ -2886,7 +2972,7 @@ async function saveBaselineCsv(bl, p0) {
   return `${DATA_DIR}/_Baseline/${name}.csv`;
 }
 
-// v0.5.5：保存したベースライン CSV を読み込む（同じ測定器・バンド・内蔵ATT・1GHz超 RBW の条件で一番新しいもの）
+// 保存したベースライン CSV を読み込む（同じ測定器・バンド・内蔵ATT・1GHz超 RBW の条件で一番新しいもの）
 function parseCsvLine(line) {
   const out = []; let cur = '', q = false;
   for (let i = 0; i < line.length; i++) {
@@ -2931,7 +3017,7 @@ async function loadBaselineFromFiles(band, p, intAtt) {
   if (!rootDir) return null;
   const model = currentSaModel();
   const want = condSig(p, intAtt, model);
-  // v0.8.1：新・旧の保存フォルダの両方から探す（名前の時刻の新しい順）
+  // 新・旧の保存フォルダの両方から探す（名前の時刻の新しい順）
   const names = [];
   for (const dd of await dataDirs()) {
     let d2;
@@ -2980,10 +3066,10 @@ function renderBaselineStatus() {
     return `${PRESETS[b.band].label}：${isoLocal(b.at).replace('T', ' ').slice(0, 16)}（${b.saModel}、内蔵ATT ${b.intAtt}dB、${optText(b.preset).rbw}${b.loaded ? '、ファイルから読み込み' : ''}）${old}`;
   });
   $('baselineStatus').textContent = parts.length ? parts.join('　') : '未測定';
-  renderBaselineBadges();   // v0.5.37
+  renderBaselineBadges();
 }
 
-// v0.5.37：帯域ごとのベースラインの有無を、測定ボタンの行に表示（今の条件で使えるかも。ユーザー指定 2026-12-17）
+// 帯域ごとのベースラインの有無を、測定ボタンの行に表示（今の条件で使えるかも）
 const BL_SIG_NAMES = { dev: '測定器', att: '内蔵ATT', rbw300: '1GHz超 RBW', mode: '画面方式', full: '全域 1 画面', oob: '帯域外' };
 function sigMap(sig) { const o = {}; for (const kv of String(sig || '').split(';')) { const i = kv.indexOf('='); if (i > 0) o[kv.slice(0, i)] = kv.slice(i + 1); } return o; }
 function baselineState(band) {
@@ -3035,9 +3121,9 @@ function scheduleBaselineRefresh() {
  * 測定
  * ===================================================================== */
 let restUntil = 0;
-let lastMeasureStart = null;   // v0.6.1：このページで最後に始めた測定 { band, lpf }（測定ボタンだけ。掃引時間テスト・ベースラインは数えない）
+let lastMeasureStart = null;   // このページで最後に始めた測定 { band, lpf }（測定ボタンだけ。掃引時間テスト・ベースラインは数えない）
 
-// v0.6.1：直前の測定がフィルタありで別の帯域なら、送信確認の失敗の文の先頭に「フィルタが付いたままでは」の問いかけを付ける（ユーザー指定 2026-12-17）
+// 直前の測定がフィルタありで別の帯域なら、送信確認の失敗の文の先頭に「フィルタが付いたままでは」の問いかけを付ける
 function filterLeftHint(prev, band, chk) {
   if (!prev || !prev.lpf || prev.band === band) return '';
   let low = '';
@@ -3051,7 +3137,7 @@ async function measure(band, lpf) {
   const pttMode = resolvePttMode(rm);
   const inp = readInputs(band);
   if (pttMode !== 'manual' && !aioc) inp.errs.push('AIOC に接続してください（自動PTT）');
-  if (aioc && !(await ensureAiocBaud(rm))) inp.errs.push('AIOC の速度を切り替えられませんでした。AIOC に接続し直してください');   // v0.5.14：速度が違えば自動でつなぎ直す
+  if (aioc && !(await ensureAiocBaud(rm))) inp.errs.push('AIOC の速度を切り替えられませんでした。AIOC に接続し直してください');   // 速度が違えば自動でつなぎ直す
   if (inp.errs.length) { alertBox(inp.errs.join('\n')); return; }
   const restLeft = Math.ceil((restUntil - Date.now()) / 1000);
   if (restLeft > 0) { alertBox(`送信後の休止中です。あと ${restLeft} 秒お待ちください。`); return; }
@@ -3061,13 +3147,13 @@ async function measure(band, lpf) {
   try { checkDeviceRange(p); } catch (e) { alertBox(e.message); return; }
   try { await ensureBaseline(band, p, inp.intAtt); } catch (e) { log('ベースライン読み込みエラー: ' + e.message); }
   const lpfTxt = lpf ? 'フィルタあり' : 'フィルタなし';
-  const prevRun = lastMeasureStart;   // v0.6.1：フィルタの外し忘れの警告用（このページで最後に始めた測定）
+  const prevRun = lastMeasureStart;   // フィルタの外し忘れの警告用（このページで最後に始めた測定）
   lastMeasureStart = { band, lpf: !!lpf };
 
   busy = true; abortFlag = false; updateButtons();
   $('btnAbort').disabled = false;
   let txOnAt = null, txOffAt = null, limitTimer = null, radioSetup = null, preCheck = null, postCheck = null, pinCheck = null, noTx = false, extInfo = null;
-  // v0.6.3：スプリアス領域の変調（画面方式のときだけ）。mod.on は実際に音を出せたら true
+  // スプリアス領域の変調（画面方式のときだけ）。mod.on は実際に音を出せたら true
   const modWanted = modEnabled();
   const mod = { wanted: modWanted && p.screen, on: false, toneHz: CONFIG.modulation.toneHz, gain: NaN, sink: '', startedBefore: '', note: '' };
   if (modWanted && !p.screen) { mod.note = '従来方式のため変調せず'; log('注意: 変調は画面方式のときだけです。この測定は無変調で測ります'); }
@@ -3077,13 +3163,13 @@ async function measure(band, lpf) {
     // 無線機の自動設定（RF版DM32）
     if (rm.autoSet === 'debuglink') {
       setGuide(`無線機を自動設定中（${fcTxt}・FM・最大出力）…`, 'warn');
-      radioSetup = await rfDm32Setup(inp.fcNominalHz, mod.wanted);   // v0.6.3：変調するときはマイクゲインを下げない
+      radioSetup = await rfDm32Setup(inp.fcNominalHz, mod.wanted);   // 変調するときはマイクゲインを下げない
       if (isFinite(radioSetup.powerW) && radioSetup.powerW !== inp.powerW) {
         log(`空中線電力を無線機の最大出力 ${radioSetup.powerName} に合わせます（入力値 ${inp.powerW}W）`);
         inp.powerW = radioSetup.powerW;
         $('inPower').value = String(radioSetup.powerW);
       }
-      if (!safetyCheck()) throw new Error('ZS407 の入力レベルが絶対最大を超えます。ATT を確認してください。');
+      if (!safetyCheck()) throw new Error('tinySA の入力レベルが絶対最大を超えます。ATT を確認してください。');
     }
 
     // LPF あり測定時は、LPF なし測定と条件が同じか確認
@@ -3101,7 +3187,7 @@ async function measure(band, lpf) {
       }
     }
     if (MOCK) { dev.lpf = lpf; dev.carrierHz = inp.fcNominalHz; dev.carrierRawDbm = MOCK_NOTX ? -200 : wToDbm(inp.powerW) - inp.attDb - inp.cableDb; }
-    // v0.5.9：画面に補正後の値を表示（送信前に設定・確認）
+    // 画面に補正後の値を表示（送信前に設定・確認）
     extInfo = await applyExtGain(inp.attDb + inp.cableDb, refLevelFor(inp.powerW));
 
     // 送信開始
@@ -3126,7 +3212,7 @@ async function measure(band, lpf) {
       txOnAt = new Date();
       limitTimer = setTimeout(() => {
         log(`送信上限 ${CONFIG.tx.maxTxS} 秒に達したため PTT OFF・中止`);
-        txOffAt = new Date();   // v0.5.13：送信時間は PTT を切った時刻で計算する（以前は掃引が終わった時刻になっていた）
+        txOffAt = new Date();   // 送信時間は PTT を切った時刻で計算する（以前は掃引が終わった時刻になっていた）
         abortFlag = true;
         ptt.release();
       }, CONFIG.tx.maxTxS * 1000);
@@ -3135,21 +3221,21 @@ async function measure(band, lpf) {
     }
     const startedAt = txOnAt;
     if (pttMode === 'manual') setGuide(`送信を続けてください（測定中）… ${p.label} ${lpfTxt}`, 'warn');
-    // v0.5.1：本測定の前に送信を確認。出ていなければ中止（測定ファイルは作らない）
+    // 本測定の前に送信を確認。出ていなければ中止（測定ファイルは作らない）
     preCheck = await carrierCheck(p, inp, CONFIG.carrierCheck.tries, '測定前');
     if (!preCheck.ok) {
       noTx = true;
-      throw new Error(`${filterLeftHint(prevRun, band, preCheck)}送信が確認できません（搬送波なし）。${preCheck.text}。無線機が送信しているのに出る場合は、ZS407 の USB を挿し直してから接続し直してください（実機で挿し直しで直った事例あり。原因は未確認）`);
+      throw new Error(`${filterLeftHint(prevRun, band, preCheck)}送信が確認できません（搬送波なし）。${preCheck.text}。無線機が送信しているのに出る場合は、tinySA の USB を挿し直してから接続し直してください（実機で挿し直しで直った事例あり。原因は未確認）`);
     }
     log(`測定開始 ${isoLocal(startedAt)}`);
 
-    const zoomOn = p.screen && p.fullRange && CONFIG.screen.zoom.enabled;   // v0.5.34：拡大画面
+    const zoomOn = p.screen && p.fullRange && CONFIG.screen.zoom.enabled;   // 拡大画面
     const total = scanStepCount(p) + 2 + (zoomOn ? 1 : 0);
     let done = 0;
-    // v0.5.7：画面方式は画面ごとに掃引・撮影する（写真と判定のデータが同じ掃引）
+    // 画面方式は画面ごとに掃引・撮影する（写真と判定のデータが同じ掃引）
     const acq = p.screen
       ? await runScreens(p, inp.fcNominalHz, (t) => setProgress(done++, total, t), inp.intAtt, { capture: true, beforeSpur: mod.wanted ? async (sc) => {
-          // v0.6.3：帯域外の画面の後で変調音を出す（失敗したら無変調のまま続ける）
+          // 帯域外の画面の後で変調音を出す（失敗したら無変調のまま続ける）
           try {
             const r = await modTone.start();
             Object.assign(mod, { on: true, gain: r.gain, sink: r.sink, startedBefore: sc.id });
@@ -3159,16 +3245,16 @@ async function measure(band, lpf) {
         } : null })
       : await runScans(p, inp.fcNominalHz, (t) => setProgress(done++, total, t), inp.intAtt);
     const { oobData, spurData, nearData, harmData, issues } = acq;
-    // v0.5.3：単点のピンポイント再スキャン（送信中）
+    // 単点のピンポイント再スキャン（送信中）
     let pinpoint = [];
     if (CONFIG.pinpoint.enabled) {
       const cands = pinpointCandidates(p, inp, oobData, nearData, spurData, band, preCheck);
       if (cands.length) {
-        // v0.5.28：測り直す前に送信が続いているかを確認（1 回）。止まっていれば測り直さない（送信なしの再スキャンを「再現せず」と誤って見なし合格にしないため。ユーザー了承 2026-12-17）
+        // 測り直す前に送信が続いているかを確認（1 回）。止まっていれば測り直さない（送信なしの再スキャンを「再現せず」と誤って見なし合格にしないため）
         pinCheck = await carrierCheck(p, inp, 1, 'ピンポイント前');
         if (pinCheck.ok) {
           log(`ピンポイント再スキャン：${cands.length} 点（${cands.map((c) => (c.centerHz / 1e6).toFixed(4)).join(', ')}MHz）`);
-          let modPaused = false;   // v0.6.3：帯域外の点の間だけ変調音を止める
+          let modPaused = false;   // 帯域外の点の間だけ変調音を止める
           pinpoint = await runPinpoint(cands, (t) => setProgress(done, total, t), mod.on ? async (isOob) => {
             if (isOob && !modPaused) { await modTone.stop(); modPaused = true; await sleep(300); log('変調音 一時停止（帯域外の点の測り直し）'); }
             else if (!isOob && modPaused) { await modTone.start(); modPaused = false; await sleep(500); log('変調音 再開'); }
@@ -3179,7 +3265,7 @@ async function measure(band, lpf) {
         }
       }
     }
-    // v0.5.34：スプリアスの拡大画面（送信中）。ここまでのデータを仮に解析して成績書の代表点を選び、その点を中心に撮る
+    // スプリアスの拡大画面（送信中）。ここまでのデータを仮に解析して成績書の代表点を選び、その点を中心に撮る
     let zoomRec = null, zoomInfo = null;
     if (zoomOn) {
       const mz = { band, lpf, startedAt, saModel: currentSaModel(), preCheck, pinpoint: pinpoint.map((pp) => ({ ...pp })), baseline: baselines[band] || null, ...inp, oobData, spurData, nearData, harmData, scanIssues: issues, preset: p, sig: condSig(p, inp.intAtt) };
@@ -3208,9 +3294,9 @@ async function measure(band, lpf) {
       await sleep(CONFIG.capture.settleMs);
       rgbCarrier = await dev.capture();
     }
-    // v0.5.1：PTT を離す前に、送信が続いていたかを確認（1 回）
+    // PTT を離す前に、送信が続いていたかを確認（1 回）
     postCheck = await carrierCheck(p, inp, 1, '終了前');
-    if (mod.on) { await modTone.stop(); log('変調音 停止'); }   // v0.6.3
+    if (mod.on) { await modTone.stop(); log('変調音 停止'); }
     try { await dev.send(CONFIG.commands.resume); } catch (e) { /* scan の後は掃引が止まったままなので連続掃引に戻す */ }
     setProgress(total, total, '取得完了');
 
@@ -3226,17 +3312,17 @@ async function measure(band, lpf) {
     // 解析・保存
     const m = { band, lpf, startedAt, deviceVersion: dev._version || '', deviceInfo: dev._info || '', saModel: currentSaModel(),
       radio: rm, pttMode, radioSetup, preCheck, postCheck, pinCheck, pinpoint, mod /* v0.6.3 */, txOnAt, txOffAt, screens: acq.screens ? [...acq.screens, ...(zoomRec ? [zoomRec] : [])] : null, extGain: extInfo, baseline: baselines[band] || null, ...inp, oobData, spurData, nearData, harmData, scanIssues: issues,
-      zoomData: zoomRec ? zoomRec.rows.map((r) => ({ ...r, range: zoomRec.range })) : [], zoomRbwHz: zoomRec ? zoomRec.rbwKHz * 1000 : 0, zoomInfo,   // v0.5.34
+      zoomData: zoomRec ? zoomRec.rows.map((r) => ({ ...r, range: zoomRec.range })) : [], zoomRbwHz: zoomRec ? zoomRec.rbwKHz * 1000 : 0, zoomInfo,
       preset: p, sig: condSig(p, inp.intAtt) };
     const a = analyze(m);
     showCharts(m, a);
     const pngs = {};
     m.submitImgs = {};
     if (p.screen) {
-      for (const sc of m.screens) {   // v0.5.34：拡大画面も含む
+      for (const sc of m.screens) {   // 拡大画面も含む
         if (sc.rgb) {
           pngs[`screen_${sc.id}`] = await rgb565ToPngBlob(sc.rgb);
-          // v0.5.9：提出用（帯域外と、全域 1 画面のスプリアス）。成績書 PDF にも使う
+          // 提出用（帯域外と、全域 1 画面のスプリアス）。成績書 PDF にも使う
           const sub = CONFIG.screen.submitScreens[sc.id];
           if (sub && (sc.kind !== 'spur' || p.fullRange)) { pngs[`submit_${sub}`] = pngs[`screen_${sc.id}`]; m.submitImgs[sub] = pngs[`screen_${sc.id}`]; }
         }
@@ -3284,16 +3370,16 @@ async function measure(band, lpf) {
     if (noTx) saveCarrierCheckDebug(inp, p, preCheck).catch((e2) => log('送信確認の記録の保存失敗: ' + e2.message));
   } finally {
     if (limitTimer) clearTimeout(limitTimer);
-    await modTone.stop();   // v0.6.3：中止・エラーでも必ず止める
+    await modTone.stop();   // 中止・エラーでも必ず止める
     if (pttMode !== 'manual') { try { await ptt.release(); } catch (e2) { log('PTT OFF 失敗: ' + e2.message); } }
     await restoreMicGain(radioSetup);
-    if (noTx) playBK().catch((e2) => log('BK エラー: ' + e2.message));   // v0.5.1：PTT OFF の後に鳴らす
+    if (noTx) playBK().catch((e2) => log('BK エラー: ' + e2.message));   // PTT OFF の後に鳴らす
     if (txOnAt) {
       if (!txOffAt) txOffAt = new Date();
       restUntil = Date.now() + CONFIG.tx.restS * 1000;
       log(`送信時間 ${((txOffAt - txOnAt) / 1000).toFixed(1)} 秒。休止 ${CONFIG.tx.restS} 秒`);
     }
-    await resetExtGain();   // v0.5.9
+    await resetExtGain();
     pendingTx = null;
     busy = false;
     $('btnTxReady').disabled = true;
@@ -3332,13 +3418,13 @@ async function sweepTimeTest(band, mode) {
   const rows = [];
   let captureS = NaN;
 
-  // v0.5.7：画面方式は、測定と同じ画面の掃引・撮影を送信なしで行い、画面ごとの時間を測る
+  // 画面方式は、測定と同じ画面の掃引・撮影を送信なしで行い、画面ごとの時間を測る
   if (p.screen) {
     try {
       const t0 = performance.now();
       const nScr = scanStepCount(p);
       const acq = await runScreens(p, fcHz, (t) => setProgress(done++, nScr, t), intAtt.v, { capture: true });
-      // v0.5.34：拡大画面（測定では代表点が中心。ここでは 2fc を中心にして時間だけ測る）
+      // 拡大画面（測定では代表点が中心。ここでは 2fc を中心にして時間だけ測る）
       if (p.fullRange && CONFIG.screen.zoom.enabled) acq.screens.push(await runZoom(p, fcHz, 2 * fcHz, (t) => setProgress(done, nScr, t), { capture: true }));
       for (const sc of acq.screens) {
         rows.push({ name: `画面 ${sc.label}`, rbwKHz: sc.rbwKHz, startHz: sc.startHz, stopHz: sc.stopHz, points: sc.points, scans: 1, scanS: sc.sweepS, pointsRun: sc.points,
@@ -3501,7 +3587,7 @@ function alertBox(msg) {
   log(msg.replace(/\n/g, ' / '));
 }
 
-// v0.5.8：測定器の下限で判定不可にした範囲の注記（総合判定には入れない。ユーザー指定 2026-12-15）
+// 測定器の下限で判定不可にした範囲の注記（総合判定には入れない）
 function floorNote(a) {
   if (CONFIG.baseline.floorLowersJudgement || !a.floorRanges || !a.floorRanges.length) return '';
   return '（' + a.floorRanges.map((x) => `${fmtHz(x.min)}〜${fmtHz(x.max)}`).join('、') + ' は測定器の下限のため判定不可）';
@@ -3522,7 +3608,7 @@ const REPORT_COLS = [
 
 function reportJudge(a, ok, skipped) {
   if (a.invalid) return '測定無効';
-  if (skipped && a.oobOmitted) return CONFIG.report.oobOmitText;   // v0.5.35
+  if (skipped && a.oobOmitted) return CONFIG.report.oobOmitText;
   if (skipped) return '—';
   return ok === null ? '判定不可' : (ok ? '適合' : '不適合');
 }
@@ -3538,18 +3624,18 @@ function reportRow(m, a) {
   const oobMeas = !a.oobSkipped;
   const deemed = [...(a.oob || []), ...(a.spur || []), ...(a.near || []), ...(a.harm || []), ...(a.zoom || [])].filter((r) => typeof r.st === 'string' && r.st.startsWith('pass_')).length;
   const notes = [];
-  if (oobMeas && m.rsp) notes.push(`帯域外 RSP1B（${rspLabel(m.rsp, a.carrierOob)}）`);
+  if (oobMeas && m.rsp) notes.push(`帯域外 RSP1B ${m.rsp.meta.captured_at.slice(0, 10)}（${rspLabel(m.rsp, a.carrierOob)}）`);
   if (m.mod?.on) notes.push(`変調信号：${m.mod.source === 'g227' ? 'ITU-T G.227 疑似音声' : `${m.mod.toneHz / 1000} kHz 正弦波`}`);
   if (!a.invalid && floorNote(a)) notes.push(floorNote(a).replace(/^（|）$/g, '') + '（総合判定には含めない）');
-  // v0.5.18：見なし合格の点数は成績書に載せない（CONFIG.report.deemedNote の 1 文に置き換え。成績書を作るときに 1 回だけ載せる）
-  const sp = a.reportSpurPeak !== undefined ? a.reportSpurPeak : a.spurPeak;   // v0.5.12：成績書の代表点（搬送波付近 fc±1MHz を除く）
+  // 見なし合格の点数は成績書に載せない（CONFIG.report.deemedNote の 1 文に置き換え。成績書を作るときに 1 回だけ載せる）
+  const sp = a.reportSpurPeak !== undefined ? a.reportSpurPeak : a.spurPeak;   // 成績書の代表点（搬送波付近 fc±1MHz を除く）
   return {
-    deemed,   // v0.5.18：見なし合格の点数（成績書には載せず、1 文の要否の判定に使う）
+    deemed,   // 見なし合格の点数（成績書には載せず、1 文の要否の判定に使う）
     band: p.label, fcMHz: (m.fcNominalHz / 1e6).toFixed(3), mod: m.mod && m.mod.on ? `無変調（スプリアス領域は ${m.mod.source === 'g227' ? 'G.227 疑似音声' : `${m.mod.toneHz / 1000} kHz 正弦波`}）` : '無変調', modOn: !!(m.mod && m.mod.on) /* v0.6.3 */, powerW: m.powerW, lpf: m.lpf ? 'あり' : 'なし',
     carrierDbm: isFinite(a.carrier.c) ? a.carrier.c.toFixed(1) : '',
-    oobFreq: !oobMeas ? (a.oobOmitted ? CONFIG.report.oobOmitText : '測定せず') : (m.rsp ? (m.rsp.peak.f / 1e6).toFixed(6) : a.oobPeak ? (a.oobPeak.f / 1e6).toFixed(4) : ''),   // v0.5.35：成績書で外した帯域は「省略」
+    oobFreq: !oobMeas ? (a.oobOmitted ? CONFIG.report.oobOmitText : '測定せず') : (m.rsp ? (m.rsp.peak.f / 1e6).toFixed(6) : a.oobPeak ? (a.oobPeak.f / 1e6).toFixed(4) : ''),   // 成績書で外した帯域は「省略」
     oobDbm: oobMeas && a.oobPeak ? a.oobPeak.c.toFixed(1) : '',
-    oobDbc: oobMeas && m.rsp ? a.oobDbc.toFixed(1) : oobMeas && a.oobPeak ? (a.oobPeak.c - (a.carrierOob || a.carrier).c).toFixed(1) : '',   // v0.5.34：帯域外の画面の搬送波が基準
+    oobDbc: oobMeas && m.rsp ? a.oobDbc.toFixed(1) : oobMeas && a.oobPeak ? (a.oobPeak.c - (a.carrierOob || a.carrier).c).toFixed(1) : '',   // 帯域外の画面の搬送波が基準
     oobLimit: !oobMeas ? '-' : (a.cls ? (a.cls.oob.short || a.cls.oob.text) : ''),
     oobJ: reportJudge(a, a.oobOk, !oobMeas),
     spurFreq: sp ? (sp.f / 1e6).toFixed(4) : '',
@@ -3561,7 +3647,7 @@ function reportRow(m, a) {
   };
 }
 
-// v0.8.0：成績書に載せる「除外・判定不可とした点」（周波数・減衰値・理由）。CONFIG.report.deemedNote の 1 文の置き換え（ユーザー指定 2026-12-19）。
+// 成績書に載せる「除外・判定不可とした点」（周波数・減衰値・理由）。CONFIG.report.deemedNote の 1 文の置き換え。
 // 帯域・領域・理由ごとに 1 行。点は減衰値の高い順に CONFIG.report.excludedMaxList 点まで、残りは点数と範囲
 const EXCLUDE_REASONS = [
   ['pass_ambient', '外来電波（Wi-Fi 等）の帯域のため除外'],
@@ -3601,23 +3687,23 @@ function reportSelection() {
   if (!results.length) return null;
   const last = results[results.length - 1].m;
   const sel = {};
-  // v0.5.11：帯域ごとに LPF ありの最新の測定。LPF ありが無い帯域だけ LPF なしの最新（ユーザー指定 2026-12-15。LPF なしのデータは保存のみで成績書には書かない）
+  // 帯域ごとに LPF ありの最新の測定。LPF ありが無い帯域だけ LPF なしの最新（LPF なしのデータは保存のみで成績書には書かない）
   for (const r of results) if (r.m.model === last.model && r.m.sn === last.sn && (r.m.lpf || !(sel[r.m.band] && sel[r.m.band].m.lpf))) sel[r.m.band] = r;
-  // v0.5.15：電力計の読み・機材（成績書を作る時点の画面の値）
+  // 電力計の読み・機材（成績書を作る時点の画面の値）
   const meter = {}; for (const b of Object.keys(PRESETS)) meter[b] = meterReading(b);
   return applyOobOmit({ model: last.model, sn: last.sn, sel, meter, meterUsed: meterUsed(), equipText: $('equipText').value });
 }
 
-// v0.5.35：成績書に載せる帯域外の選択（選択欄 selOobReport）。外した帯域は、成績書の表示だけ「省略」にする（測定 CSV・データは変えない。ユーザー指定 2026-12-17）
+// 成績書に載せる帯域外の選択（選択欄 selOobReport）。外した帯域は、成績書の表示だけ「省略」にする（測定 CSV・データは変えない）
 function applyOobOmit(rep) {
   const el = $('selOobReport');
   let keep = el ? el.value : 'all';
   rep.oobReportChoice = keep;
   rep.oobOmitted = [];
   const zc = $('chkZoomReport');
-  rep.zoomInReport = !!(zc && zc.checked);   // v0.6.6：拡大画面を成績書に載せるか（初期値オフ。測定・判定は変えない。ユーザー指定 2026-12-18）
+  rep.zoomInReport = !!(zc && zc.checked);   // 拡大画面を成績書に載せるか（初期値オフ。測定・判定は変えない）
   if (keep === 'all') return rep;
-  // v0.6.6：自動＝結果の良い方の帯域外を載せる（ユーザー指定 2026-12-18）。判定（適合→判定不可→不適合・測定無効）、同じなら dBc の低い方、同じなら 144MHz帯
+  // 自動＝結果の良い方の帯域外を載せる。判定（適合→判定不可→不適合・測定無効）、同じなら dBc の低い方、同じなら 144MHz帯
   if (keep === 'auto') {
     const cand = [];
     for (const b of Object.keys(PRESETS)) {
@@ -3674,7 +3760,7 @@ async function drawReportPage(rep, createdAt) {
   // 被試験機器
   y += 50; txt('【被試験機器】', M, y, 28, { bold: true });
   y += 30;
-  const devCols = [['機種名', rep.model], ['製造番号（SN）', rep.sn], ['空中線電力（入力値）', `${m0.powerW} W`], ['測定日', [...new Set(dates)].join('、')], ['測定者', reportOperators(rep) || '（未記入）']];   // v0.5.10：測定者
+  const devCols = [['機種名', rep.model], ['製造番号（SN）', rep.sn], ['空中線電力（入力値）', `${m0.powerW} W`], ['測定日', [...new Set(dates)].join('、')], ['測定者', reportOperators(rep) || '（未記入）']];   // 測定者
   const dw = CW / devCols.length;
   devCols.forEach(([h, v], i) => {
     rect(M + i * dw, y, dw, 48, '#eeeeee'); txt(h, M + i * dw + dw / 2, y + 24, 22, { align: 'center' });
@@ -3689,20 +3775,20 @@ async function drawReportPage(rep, createdAt) {
   const ver = String(m0.deviceVersion || '').split(/\r?\n/)[0];
   const eg = m0.extGain;
   const cond = [
-    `スペクトラムアナライザ：${(DEVICE_PROFILES[m0.saModel || 'ZS407'] || DEVICE_PROFILES.ZS407).label}（${ver || 'FW 不明'}）`,   // v0.5.24：ZS405 は「tinySA Ultra ZS405」（DEVICE_PROFILES の名前）
+    `スペクトラムアナライザ：${(DEVICE_PROFILES[m0.saModel || 'ZS407'] || DEVICE_PROFILES.ZS407).label}（${ver || 'FW 不明'}）`,   // ZS405 は「tinySA Ultra ZS405」（DEVICE_PROFILES の名前）
     m0.cableDb ? `外付けアッテネータ ${m0.attDb}dB、${cableText(m0)}（補正値 ${corr}dB）、内蔵アッテネータ ${m0.intAtt}dB` : `外付けアッテネータ ${m0.attDb}dB（補正値 ${corr}dB）、内蔵アッテネータ ${m0.intAtt}dB`,
-    ...(m0.cableDb ? [] : [cableOmittedFor(rep)]),   // v0.5.26：損失を補正しない理由を 1 行で（ユーザー指定 2026-12-16）。v0.5.30：電力計の有無で文を切り替え
+    ...(m0.cableDb ? [] : [cableOmittedFor(rep)]),   // 損失を補正しない理由を 1 行で。v0.5.30：電力計の有無で文を切り替え
     eg && eg.applied ? `画面表示：本体の外部利得設定 ${eg.db}dB（ext_gain）で、補正後の値（${m0.cableDb ? '外付けアッテネータ・ケーブル損失' : '外付けアッテネータ'}を加えた値）を表示` : `画面表示：本体の値のまま（補正値 ${corr}dB を加えて読む）`,
-    // v0.5.34：変調と帯域外を分け、帯域外は帯域ごとに 1 行（1 行が長くなり文字が詰まるため）。減衰値の基準も書く
-    // v0.6.3：スプリアス領域を変調した帯域があるときは帯域ごとに書く
+    // 変調と帯域外を分け、帯域外は帯域ごとに 1 行（1 行が長くなり文字が詰まるため）。減衰値の基準も書く
+    // スプリアス領域を変調した帯域があるときは帯域ごとに書く
     ...(bands.some((b) => rep.sel[b] && rep.sel[b].m.mod && rep.sel[b].m.mod.on)
       ? bands.filter((b) => rep.sel[b]).map((b) => `変調（${PRESETS[b].label}）：${rep.sel[b].m.mod && rep.sel[b].m.mod.on ? `帯域外は無変調（FM 搬送波）、スプリアス領域は ${rep.sel[b].m.mod.source === 'g227' ? 'G.227 疑似音声' : rep.sel[b].m.mod.toneHz / 1000 + 'kHz 正弦波'}で変調` : '無変調（FM 搬送波）'}`)
       : ['変調：無変調（FM 搬送波）']),
-    // v0.6.7：帯域外・スプリアス領域の測定（判定）条件の詳細行は成績書に載せない（README に記載。ユーザー指定 2026-12-18）
-    `フィルタ：${bands.filter((b) => rep.sel[b]).map((b) => `${PRESETS[b].label} ${rep.sel[b].m.lpf ? '装着' : '未装着'}`).join('、')}`,   // v0.5.11
-    ...(bands.some((b) => rep.sel[b] && meterText(rep.meter[b])) ? [`電力計の読み：${bands.filter((b) => rep.sel[b] && meterText(rep.meter[b])).map((b) => `${PRESETS[b].label} ${meterText(rep.meter[b])}`).join('、')}`] : []),   // v0.5.15
-    ...equipmentLines(rep.equipText, equipSkipFor(rep))   // v0.6.1：フィルタを付けていない帯域の欄も載せない   // v0.5.15：equipment.ini。v0.5.30：電力計を使わなかったときは [電力計] を載せない
-    // v0.6.7：搬送波付近 fc±1MHz の別画面の行も載せない（README に記載）
+    // 帯域外・スプリアス領域の測定（判定）条件の詳細行は成績書に載せない（README に記載）
+    `フィルタ：${bands.filter((b) => rep.sel[b]).map((b) => `${PRESETS[b].label} ${rep.sel[b].m.lpf ? '装着' : '未装着'}`).join('、')}`,
+    ...(bands.some((b) => rep.sel[b] && meterText(rep.meter[b])) ? [`電力計の読み：${bands.filter((b) => rep.sel[b] && meterText(rep.meter[b])).map((b) => `${PRESETS[b].label} ${meterText(rep.meter[b])}`).join('、')}`] : []),
+    ...equipmentLines(rep.equipText, equipSkipFor(rep))   // フィルタを付けていない帯域の欄も載せない   // equipment.ini。v0.5.30：電力計を使わなかったときは [電力計] を載せない
+    // 搬送波付近 fc±1MHz の別画面の行も載せない（README に記載）
   ];
   const diffCond = bands.map((b) => rep.sel[b]).filter((x) => x && (x.m.attDb !== m0.attDb || x.m.cableDb !== m0.cableDb || x.m.intAtt !== m0.intAtt || x.m.powerW !== m0.powerW));
   if (diffCond.length) cond.push('※ 帯域により条件（ATT・電力）が異なります。各測定 CSV を参照してください');
@@ -3718,8 +3804,8 @@ async function drawReportPage(rep, createdAt) {
   y += 50;
   const RH = 56;
   const notes = [];
-  const resRows = [];   // v0.5.10：Word 用（PDF と同じ内容）
-  let anyDeemed = false;   // v0.5.18
+  const resRows = [];   // Word 用（PDF と同じ内容）
+  let anyDeemed = false;
   for (const b of bands) {
     const r = rep.sel[b];
     const label = PRESETS[b].label;
@@ -3731,7 +3817,7 @@ async function drawReportPage(rep, createdAt) {
     const rr = reportRow(r.m, r.a);
     rect(M, y, cols[0][1], RH * 2);
     txt(rr.band, M + cols[0][1] / 2, y + 30, 24, { align: 'center', bold: true });
-    txt(`${rr.fcMHz}MHz${rr.modOn ? '' : ' 無変調'}`, M + cols[0][1] / 2, y + 62, 20, { align: 'center' });   // v0.6.3：変調したときは測定条件の「変調」の行で説明
+    txt(`${rr.fcMHz}MHz${rr.modOn ? '' : ' 無変調'}`, M + cols[0][1] / 2, y + 62, 20, { align: 'center' });   // 変調したときは測定条件の「変調」の行で説明
     txt(`搬送波 ${rr.carrierDbm}dBm`, M + cols[0][1] / 2, y + 90, 20, { align: 'center' });
     const rows = [
       ['帯域外', rr.oobFreq, rr.oobDbm, rr.oobDbc, rr.oobLimit, rr.oobJ],
@@ -3749,21 +3835,23 @@ async function drawReportPage(rep, createdAt) {
     });
     const lx = M + CW - cols[7][1];
     rect(lx, y, cols[7][1], RH * 2); txt(rr.lpf, lx + cols[7][1] / 2, y + RH, 24, { align: 'center' });
-    // v0.8.0：測定器の下限の範囲（rr.note）は、下の「除外・判定不可とした点」に含めて載せる
-    if (rr.deemed) anyDeemed = true;   // v0.5.18
+    // 測定器の下限の範囲（rr.note）は、下の「除外・判定不可とした点」に含めて載せる
+    if (rr.deemed) anyDeemed = true;
     y += RH * 2;
   }
   for (const b of bands) {
     const r = rep.sel[b];
-    if (r?.m.rsp && !r.a.oobSkipped) notes.push(`${PRESETS[b].label} 帯域外：RSP1B（${rspLabel(r.m.rsp, r.a.carrierOob)}）`);
+    if (r?.m.rsp && !r.a.oobSkipped) notes.push(`${PRESETS[b].label} 帯域外：RSP1B ${r.m.rsp.meta.captured_at.slice(0, 10)}（${rspLabel(r.m.rsp, r.a.carrierOob)}）`);
   }
-  if (CONFIG.report.methodNote) notes.push(CONFIG.report.methodNote);   // v0.5.21
-  // v0.8.0：deemedNote の 1 文に代えて、除外・判定不可とした点を周波数・減衰値・理由で載せる（ユーザー指定 2026-12-19）
+  if (CONFIG.report.methodNote) notes.push(CONFIG.report.methodNote);
+  // deemedNote の 1 文に代えて、除外・判定不可とした点を周波数・減衰値・理由で載せる
   notes.push(...excludedPointLines(rep));
-  if (CONFIG.report.markerNote && bands.some((b) => rep.sel[b] && !rep.sel[b].m.rsp && !rep.sel[b].a.oobSkipped)) notes.push(CONFIG.report.markerNote);   // v0.6.3：帯域外の画面を載せるとき
-  if (CONFIG.report.modeNote) notes.push(CONFIG.report.modeNote);   // v0.6.4
-  if (bands.some((b) => rep.sel[b] && rep.sel[b].m.mod && rep.sel[b].m.mod.on)) notes.push(...(CONFIG.report.modulationNotes || []));   // v0.6.3
-  // v0.8.0：長い注記は折り返す（2 行目以降は字下げ）
+  if (CONFIG.report.markerNote && bands.some((b) => rep.sel[b] && !rep.sel[b].m.rsp && !rep.sel[b].a.oobSkipped)) notes.push(CONFIG.report.markerNote);   // 帯域外の画面を載せるとき
+  notes.push($('chkRepresentative').checked
+    ? 'F7Wなどの各変調方式を代表してF3Eで測定しています。'
+    : CONFIG.report.modeNote);
+  if (bands.some((b) => rep.sel[b] && rep.sel[b].m.mod && rep.sel[b].m.mod.on)) notes.push(...(CONFIG.report.modulationNotes || []));
+  // 長い注記は折り返す（2 行目以降は字下げ）
   ctx.font = `20px ${FONT}`;
   for (const n of notes) {
     let line = '※ ', first = true;
@@ -3780,27 +3868,27 @@ async function drawReportPage(rep, createdAt) {
   }
 
   // 画面（ZS407 の画面そのまま）
-  // v0.5.34：2 ページ。1 ページ目に表と 144MHz帯の画面、2 ページ目に 430MHz帯の画面（帯域ごとに 帯域外・全域・拡大 の最大 3 枚。ユーザー了承 2026-12-17）
-  // v0.6.5：画面は全部 2 ページ目に置く。左の列が 144MHz帯、右の列が 430MHz帯、上から 帯域外・全域・拡大（ユーザー指定 2026-12-18。帯域が 1 つのときも同じ）
+  // 2 ページ。1 ページ目に表と 144MHz帯の画面、2 ページ目に 430MHz帯の画面（帯域ごとに 帯域外・全域・拡大 の最大 3 枚）
+  // 画面は全部 2 ページ目に置く。左の列が 144MHz帯、右の列が 430MHz帯、上から 帯域外・全域・拡大（帯域が 1 つのときも同じ）
   const bandSlots = [];
   for (const [pi, b] of bands.entries()) {
     const r = rep.sel[b];
     const p = r ? (r.m.preset || PRESETS[b]) : PRESETS[b];
-    if (r && !r.a.oobSkipped) bandSlots.push({ band: pi, kind: 'oob', img: r.m.submitImgs && r.m.submitImgs.oob, cap: r.m.rsp ? `${PRESETS[b].label} 帯域外 RSP1B（ENBW ${r.m.rsp.enbw.toFixed(1)} Hz・${rspLabel(r.m.rsp, r.a.carrierOob)}）` : `${PRESETS[b].label} 帯域外（fc±${p.oob.spanHz / 2e3}kHz、RBW ${p.oob.rbwKHz}kHz）` });
+    if (r && !r.a.oobSkipped) bandSlots.push({ band: pi, kind: 'oob', img: r.m.submitImgs && r.m.submitImgs.oob, cap: r.m.rsp ? `${PRESETS[b].label} 帯域外 RSP1B 再描画（ENBW ${r.m.rsp.enbw.toFixed(1)} Hz・${rspLabel(r.m.rsp, r.a.carrierOob)}）` : `${PRESETS[b].label} 帯域外（fc±${p.oob.spanHz / 2e3}kHz、RBW ${p.oob.rbwKHz}kHz）` });
     const sr = p.spur.ranges;
-    // v0.6.7：測っていない帯域（シングルバンド機など）の「画像なし」の枠は出さない（ユーザー指定 2026-12-18）
+    // 測っていない帯域（シングルバンド機など）の「画像なし」の枠は出さない
     // 画面の範囲は、高調波を点に乗せるため判定範囲より少し広い（144MHz帯は 0Hz から）
     const scr = r && r.m.screens ? r.m.screens.find((x) => x.id === 'spur1') : null;
     const scrTxt = scr && sr.length === 1 ? `画面 ${fmtHz(scr.startHz)}〜${fmtHz(scr.stopHz)}・判定 ${fmtHz(sr[0].startHz)}〜${fmtHz(sr[0].stopHz)}` : `${fmtHz(sr[0].startHz)}〜${fmtHz(sr[sr.length - 1].stopHz)}`;
     if (r) bandSlots.push({ band: pi, kind: 'spur', img: r && r.m.submitImgs && r.m.submitImgs.spur, cap: r ? `${PRESETS[b].label} スプリアス領域（${scrTxt}${sr.length === 1 ? `、RBW ${sr[0].rbwKHz}kHz` : ''}）` : `${PRESETS[b].label} スプリアス領域（未測定）` });
-    // v0.5.34：拡大画面
+    // 拡大画面
     const zs = r && r.m.screens ? r.m.screens.find((x) => x.id === 'zoom') : null;
     if (zs && rep.zoomInReport) bandSlots.push({ band: pi, kind: 'zoom', img: r.m.submitImgs && r.m.submitImgs.zoom, cap: `${PRESETS[b].label} スプリアス 拡大（${fmtHz(zs.startHz)}〜${fmtHz(zs.stopHz)}、RBW ${zs.rbwKHz}kHz）` });
   }
-  // v0.6.6：画面が 3 枚以内なら、1 ページ目の表と注記の下に 1 段 3 列（帯域外・144MHz帯 全域・430MHz帯 全域）で並べ、A4 1 枚にする（ユーザー指定 2026-12-18）
+  // 画面が 3 枚以内なら、1 ページ目の表と注記の下に 1 段 3 列（帯域外・144MHz帯 全域・430MHz帯 全域）で並べ、A4 1 枚にする
   const onePage = bandSlots.length <= 3;
   const NCOL_PDF = onePage ? 3 : 2;
-  // v0.6.5：段（種類）×列（帯域）に並べ直す。その種類の画面が無い帯域は空き（empty）
+  // 段（種類）×列（帯域）に並べ直す。その種類の画面が無い帯域は空き（empty）
   const slots = [];
   if (onePage) for (const kind of ['oob', 'spur', 'zoom']) for (const sl of bandSlots.filter((x) => x.kind === kind)) slots.push({ ...sl, page: 0 });
   else for (const kind of ['oob', 'spur', 'zoom']) {
@@ -3811,21 +3899,21 @@ async function drawReportPage(rep, createdAt) {
   const nPages = Math.max(1, ...slots.map((sl) => sl.page + 1));
 
   // 1 ページ分の画面を 2 列で貼る。入りきらないときは縦横比（3:2）を保って縮める（v0.5.15。省略しない）
-  const placeSlots = async (c, list, yTop, yBottom, placed, ncol = 2) => {   // v0.6.6：ncol（3 列は 1 ページにするとき）
+  const placeSlots = async (c, list, yTop, yBottom, placed, ncol = 2) => {   // ncol（3 列は 1 ページにするとき）
     const t = (s, x, yy, px, o = {}) => { c.font = `${o.bold ? 'bold ' : ''}${px}px ${FONT}`; c.fillStyle = o.color || '#000000'; c.textAlign = o.align || 'left'; c.textBaseline = 'middle'; if (o.maxW) c.fillText(String(s), x, yy, o.maxW); else c.fillText(String(s), x, yy); };
     let IW = ncol === 3 ? Math.floor((CW - 2 * 30) / 3) : 720, IH = Math.round(IW / 1.5), GAP = ncol === 3 ? 30 : CW - 2 * IW;
     const rowsN = Math.ceil(list.length / ncol);
-    const capH = ncol === 3 ? 58 : 34;   // v0.6.6：3 列のときは見出しを 2 行にする
+    const capH = ncol === 3 ? 58 : 34;   // 3 列のときは見出しを 2 行にする
     const per = Math.floor((yBottom - yTop) / Math.max(1, rowsN)) - capH - 30;   // 1 段の画像の高さ（見出し 34・段の間 30）
     if (per < IH) { IH = Math.max(200, per); IW = Math.round(IH * 1.5); GAP = ncol === 3 ? 30 : CW - 2 * IW; }
     let yy = yTop;
     for (let i = 0; i < list.length; i += ncol) {
       for (let k = 0; k < ncol && i + k < list.length; k++) {
         const sl = list[i + k];
-        if (sl.empty) continue;   // v0.6.5：空き（その帯域にこの種類の画面が無い）
+        if (sl.empty) continue;   // 空き（その帯域にこの種類の画面が無い）
         const sx = M + k * (IW + GAP);
         const ci = sl.cap.indexOf('（');
-        if (ncol === 3 && ci > 0) {   // v0.6.6：「144MHz帯 スプリアス領域」と「（画面 …）」の 2 行に分ける
+        if (ncol === 3 && ci > 0) {   // 「144MHz帯 スプリアス領域」と「（画面 …）」の 2 行に分ける
           t(sl.cap.slice(0, ci), sx, yy + 14, 20, { maxW: IW });
           t(sl.cap.slice(ci), sx, yy + 38, 17, { maxW: IW });
         } else t(sl.cap, sx, yy + 14, 21, { maxW: IW });
@@ -3834,7 +3922,7 @@ async function drawReportPage(rep, createdAt) {
           const bm = await createImageBitmap(sl.img);
           c.imageSmoothingEnabled = true;
           c.drawImage(bm, sx, iy, IW, IH);
-          placed.push({ img: sl.img, x: sx, y: iy, w: IW, h: IH });   // v0.5.25：PDF には元の PNG を別の画像として重ねる
+          placed.push({ img: sl.img, x: sx, y: iy, w: IW, h: IH });   // PDF には元の PNG を別の画像として重ねる
         } else {
           c.fillStyle = '#f2f2f2'; c.fillRect(sx, iy, IW, IH);
           t('画像なし（未測定、または区間ごとの画面で測定）', sx + IW / 2, iy + IH / 2, 22, { align: 'center', color: '#555555' });
@@ -3850,8 +3938,7 @@ async function drawReportPage(rep, createdAt) {
   const srcs = bands.map((b) => rep.sel[b]).filter((x) => x).map((x) => (String(x.saved || '').split(' / ')[0].split('/').pop()));
   const foot = [
     `測定データ（全点・判定不可/見なし合格の点・各画面のデータ）：${srcs.join('、')}`,
-    '測定装置・方法の説明は「測定装置の説明（EQUIPMENT_NOTE.pdf）」を参照。',
-    '本書は、測定支援プログラムを使って測定・作成したものです。保証認定に適合することを保証するものではありません。'   // v0.5.29：文面を変更（ユーザー指定 2026-12-17）
+    '判定は記載した測定条件と測定点に限ります。'
   ];
   const drawFoot = (c) => {
     let fy = H - M - foot.length * 32 + 10 - 30;
@@ -3866,7 +3953,7 @@ async function drawReportPage(rep, createdAt) {
   await placeSlots(ctx, slots.filter((sl) => sl.page === 0), y, H - M - (nPages === 1 ? footH : 40) - 20, placedImgs, NCOL_PDF);
   if (nPages === 1) drawFoot(ctx);
   txt(`1 / ${nPages}`, W / 2, H - 40, 20, { align: 'center', color: '#333333' });
-  cv.reportImages = { W, H, list: placedImgs };   // v0.5.25
+  cv.reportImages = { W, H, list: placedImgs };
   // 2 ページ目以降
   for (let pg = 1; pg < nPages; pg++) {
     const c2 = document.createElement('canvas');
@@ -3883,14 +3970,14 @@ async function drawReportPage(rep, createdAt) {
     c2.reportImages = { W, H, list: pl };
     pages.push(c2);
   }
-  // v0.5.10：Word（.docx）用に、PDF に描いた内容をそのまま渡す
+  // Word（.docx）用に、PDF に描いた内容をそのまま渡す
   cv.reportContent = { title: 'スプリアス発射の強度 測定結果', created: `作成 ${isoLocal(createdAt).replace('T', ' ').slice(0, 16)}　スプリアス測定支援 v${APP_VERSION}${MOCK ? '　【模擬データ】' : ''}`,
-    devCols, cond, cols, resRows, notes, slots, ncol: NCOL_PDF, foot, model: rep.model, sn: rep.sn };   // v0.6.6：ncol
-  cv.pages = pages;   // v0.5.34：ページの canvas（1 ページ目は cv 自身）
+    devCols, cond, cols, resRows, notes, slots, ncol: NCOL_PDF, foot, model: rep.model, sn: rep.sn };   // ncol
+  cv.pages = pages;   // ページの canvas（1 ページ目は cv 自身）
   return cv;
 }
 
-// v0.5.25：PDF に重ねる画面キャプチャ（元の PNG の画素のまま。RGB を deflate で圧縮。ユーザー指定 2026-12-16）
+// PDF に重ねる画面キャプチャ（元の PNG の画素のまま。RGB を deflate で圧縮）
 async function pdfImageOverlays(cv) {
   const ri = cv.reportImages;
   if (!ri || !ri.list.length || typeof CompressionStream === 'undefined') return [];
@@ -3909,7 +3996,7 @@ async function pdfImageOverlays(cv) {
   return out;
 }
 
-// v0.5.16：IndexedDB（保存先フォルダのハンドルを覚える）
+// IndexedDB（保存先フォルダのハンドルを覚える）
 function idbOpen() {
   return new Promise((res, rej) => {
     const rq = indexedDB.open('jard_spur', 1);
@@ -3927,7 +4014,7 @@ async function idbSet(key, val) {
   return new Promise((res, rej) => { const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(val, key); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); });
 }
 
-// v0.5.15：INI の読み取り（[セクション] と 名前=値。; # はコメント）。順番を保つ
+// INI の読み取り（[セクション] と 名前=値。; # はコメント）。順番を保つ
 function parseIni(text) {
   const out = []; let cur = null;
   for (const raw of String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/)) {
@@ -3941,7 +4028,7 @@ function parseIni(text) {
   }
   return out;
 }
-// v0.5.15：成績書の機材の行（値のある項目だけ）。例「電力計：SW-33PLUS（接続位置 無線機と外付けATTの間）」
+// 成績書の機材の行（値のある項目だけ）。例「電力計：SW-33PLUS（接続位置 無線機と外付けATTの間）」
 function equipmentLines(text, skip = []) {
   const lines = [];
   for (const sec of parseIni(text)) {
@@ -3949,21 +4036,21 @@ function equipmentLines(text, skip = []) {
     const items = sec.items.filter(([, v]) => v);
     if (!items.length) continue;
     const name = items.find(([k]) => k === '名称');
-    const kind = items.find(([k]) => k === '種類');   // v0.6.1：フィルタの種類は名称の前に出す（例「BSF XX」）
+    const kind = items.find(([k]) => k === '種類');   // フィルタの種類は名称の前に出す（例「BSF XX」）
     const rest = items.filter(([k]) => k !== '名称' && k !== '種類').map(([k, v]) => `${k} ${v}`);
     const head = [kind ? kind[1] : '', name ? name[1] : ''].filter(Boolean).join(' ');
     lines.push(`${sec.name}：${head}${rest.length ? `（${rest.join('、')}）` : ''}`);
   }
   return lines;
 }
-// v0.6.1：成績書に載せない欄。電力計を使わなかったとき [電力計]、成績書の測定がフィルタなし（または測っていない）帯域は、その帯域名を名前に含む欄
+// 成績書に載せない欄。電力計を使わなかったとき [電力計]、成績書の測定がフィルタなし（または測っていない）帯域は、その帯域名を名前に含む欄
 function equipSkipFor(rep) {
   const skip = rep.meterUsed === false ? ['電力計'] : [];
   for (const b of Object.keys(PRESETS)) if (!(rep.sel && rep.sel[b] && rep.sel[b].m.lpf)) skip.push({ contains: PRESETS[b].label });
   return skip;
 }
 function equipSkipped(name, skip) { return skip.some((x) => typeof x === 'string' ? x === name : name.includes(x.contains)); }
-let equipSavedText = null;   // v0.5.15：最後に読んだ・保存した equipment.ini の中身
+let equipSavedText = null;   // 最後に読んだ・保存した equipment.ini の中身
 async function loadEquipment() {
   if (!rootDir) return;
   const fn = CONFIG.equipment.fileName;
@@ -3989,17 +4076,17 @@ async function saveEquipment() {
   $('equipStatus').textContent = `${rootDir.name}\\${fn}（${equipmentLines(equipSavedText).length} 項目・保存済み）`;
   log(`機材ファイルを保存しました: ${fn}`);
 }
-// v0.5.15：電力計の読み（帯域ごと）。空欄は null
+// 電力計の読み（帯域ごと）。空欄は null
 function meterReading(band) {
   const sfx = band === '144MHz' ? '144' : '430';
-  if (!meterUsed()) return { w: null, swr: null };   // v0.5.30：電力計を使わなかったときは読みなし
+  if (!meterUsed()) return { w: null, swr: null };   // 電力計を使わなかったときは読みなし
   const w = $('inMeterW' + sfx).value.trim(), swr = $('inSwr' + sfx).value.trim();
   return { w: w === '' ? null : Number(w), swr: swr === '' ? null : Number(swr) };
 }
-// v0.5.30：「通過形電力計を使用した」のチェック（無い画面ではオン扱い）
+// 「通過形電力計を使用した」のチェック（無い画面ではオン扱い）
 function meterUsed() { const c = $('chkMeterUsed'); return !c || c.checked; }
 function cableOmittedFor(rep) { return rep && rep.meterUsed === false ? CONFIG.report.cableOmittedTextNoMeter : CONFIG.report.cableOmittedText; }
-// v0.5.30：チェックの状態を覚え、オフのときは読みの入力欄を使えなくする（spurious_measure.html・spurious_report.html 共通）
+// チェックの状態を覚え、オフのときは読みの入力欄を使えなくする（spurious_measure.html・spurious_report.html 共通）
 function setupMeterUsed() {
   const c = $('chkMeterUsed'); if (!c) return;
   try { const v = localStorage.getItem(CONFIG.report.meterUsedStorageKey); if (v !== null) c.checked = v === '1'; } catch (e) { /* 使えないときはオン */ }
@@ -4012,18 +4099,18 @@ function meterText(mr) {
   return [mr.w !== null ? `${mr.w}W` : '', mr.swr !== null ? `SWR ${mr.swr}` : ''].filter((x) => x).join('／');
 }
 
-// v0.5.10：成績書の測定者（選んだ測定の測定者。帯域で違えば両方）
+// 成績書の測定者（選んだ測定の測定者。帯域で違えば両方）
 function reportOperators(rep) {
   const ops = Object.keys(PRESETS).map((b) => rep.sel[b]).filter((x) => x && x.m.operator).map((x) => x.m.operator);
   return [...new Set(ops)].join('、');
 }
 
-// v0.5.10：ケーブル損失の表記（0 のときは「省略」）
+// ケーブル損失の表記（0 のときは「省略」）
 function cableText(m) {
   return m.cableDb ? `ケーブル損失 ${m.cableDb}dB` : CONFIG.report.cableOmittedText;
 }
 
-// v0.5.10：ZIP（無圧縮・外部ライブラリなし）。files = [{ name, data: Uint8Array }]
+// ZIP（無圧縮・外部ライブラリなし）。files = [{ name, data: Uint8Array }]
 const CRC_TABLE = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
 function crc32(d) { let c = 0xFFFFFFFF; for (let i = 0; i < d.length; i++) c = CRC_TABLE[(c ^ d[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
 function zipStore(files, date) {
@@ -4054,7 +4141,7 @@ function zipStore(files, date) {
   return out;
 }
 
-// v0.5.10：成績書の Word（.docx）。c = drawReportPage が返した reportContent（PDF と同じ内容）
+// 成績書の Word（.docx）。c = drawReportPage が返した reportContent（PDF と同じ内容）
 async function buildReportDocx(c, title, createdAt) {
   const enc = new TextEncoder();
   const esc = (x) => String(x ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -4106,9 +4193,9 @@ async function buildReportDocx(c, title, createdAt) {
   for (const n of c.notes) B.push(para(run('※ ' + n, { sz: 16 }), { before: 40 }));
   // 画面（ZS407 の画面そのまま。PDF で入りきらなかった画面も含めて全部載せる）
   const media = [], rels = [];
-  // v0.5.34：帯域ごとの画面（最大 3 枚）を 1 段に並べる（3 列）。1 ページ目に 144MHz帯、2 ページ目に 430MHz帯
-  // v0.6.5：PDF と同じく 2 列（左 144MHz帯・右 430MHz帯）、上から 帯域外・全域・拡大。改ページしてから載せる
-  // v0.6.6：画面が 3 枚以内のときは 1 段 3 列、改ページしない（PDF と同じ）。ページの区切りは Word が決める
+  // 帯域ごとの画面（最大 3 枚）を 1 段に並べる（3 列）。1 ページ目に 144MHz帯、2 ページ目に 430MHz帯
+  // PDF と同じく 2 列（左 144MHz帯・右 430MHz帯）、上から 帯域外・全域・拡大。改ページしてから載せる
+  // 画面が 3 枚以内のときは 1 段 3 列、改ページしない（PDF と同じ）。ページの区切りは Word が決める
   const NCOL = c.ncol || 2;
   const colW = Math.floor(TW / NCOL);
   const imgW = Math.round((colW - 120) * 635);   // EMU（1 twip = 635 EMU）
@@ -4120,19 +4207,19 @@ async function buildReportDocx(c, title, createdAt) {
     rels.push(`<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image${idx}.png"/>`);
     return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${imgW}" cy="${h}"/><wp:docPr id="${idx}" name="screen${idx}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${idx}" name="screen${idx}.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${imgW}" cy="${h}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:ln w="12700"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
   };
-  // v0.5.34：PDF と同じく、ページ（帯域）ごとに分ける。2 ページ目以降は改ページしてから
+  // PDF と同じく、ページ（帯域）ごとに分ける。2 ページ目以降は改ページしてから
   let idx = 1;
   const pagesN = [...new Set(c.slots.map((sl) => sl.page || 0))];
   for (const [gi, pgN] of pagesN.entries()) {
     const list = c.slots.filter((sl) => (sl.page || 0) === pgN);
-    if (pgN > 0) B.push('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');   // v0.6.5：1 ページ目より後の画面は改ページしてから
+    if (pgN > 0) B.push('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');   // 1 ページ目より後の画面は改ページしてから
     B.push(para(run(pgN === 0 ? '【測定画面】' : `【測定画面】（${c.model || ''}　${c.sn || ''}）`, { bold: true, sz: 22 }), { before: pgN === 0 ? 240 : 0, after: 80, keepNext: true }));
     const rowsImg = [];
     for (let i = 0; i < list.length; i += NCOL) {
       let r = '';
       for (let k = 0; k < NCOL; k++) {
         const sl = list[i + k];
-        if (!sl || sl.empty) { r += cell(colW, ''); continue; }   // v0.6.5：空き
+        if (!sl || sl.empty) { r += cell(colW, ''); continue; }   // 空き
         const pic = sl.img ? para(await imgXml(sl.img, idx++), { align: 'center' }) : para(run('画像なし（未測定、または区間ごとの画面で測定）', { sz: 16, color: '555555' }), { align: 'center', before: 600, after: 600 });
         r += cell(colW, para(run(sl.cap, { sz: 16 }), { after: 40 }) + pic);
       }
@@ -4164,7 +4251,7 @@ async function buildReportDocx(c, title, createdAt) {
 }
 
 // JPEG をページごとに A4 全面に置いた PDF（外部ライブラリなし）。v0.5.34：複数ページ（pages = [{ jpg, wPx, hPx, overlays }]）
-function jpegToPdf(pages, title) {   // v0.5.25：overlays = 画面キャプチャ（元の画素のまま、ページ上の位置は 0〜1 の割合）
+function jpegToPdf(pages, title) {   // overlays = 画面キャプチャ（元の画素のまま、ページ上の位置は 0〜1 の割合）
   const enc = new TextEncoder();
   const parts = []; let len = 0; const offs = [];
   const push = (x) => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); len += b.length; };
@@ -4201,10 +4288,10 @@ async function makeReport() {
   if (!rootDir) throw new Error('保存先フォルダを選択してください');
   const rep = reportSelection();
   if (!rep) throw new Error('測定結果がありません');
-  if (equipSavedText !== null && $('equipText').value.replace(/\r\n/g, '\n') !== equipSavedText.replace(/\r\n/g, '\n')) await saveEquipment();   // v0.5.15：編集中の機材は保存してから使う
+  if (equipSavedText !== null && $('equipText').value.replace(/\r\n/g, '\n') !== equipSavedText.replace(/\r\n/g, '\n')) await saveEquipment();   // 編集中の機材は保存してから使う
   const createdAt = new Date();
   const cv = await drawReportPage(rep, createdAt);
-  // v0.5.34：ページごとに JPEG にし、画面は元の PNG のまま重ねる
+  // ページごとに JPEG にし、画面は元の PNG のまま重ねる
   const pdfPages = [];
   for (const pc of cv.pages || [cv]) {
     const jpgBlob = await new Promise((res) => pc.toBlob(res, 'image/jpeg', CONFIG.report.jpegQuality));
@@ -4216,24 +4303,24 @@ async function makeReport() {
   const base = `${safeName(rep.model)}_${safeName(rep.sn)}_${stampYYMMDDHHMM(createdAt)}_report`;
   let name = base;
   for (let n = 2; await exists(d3, name + '.pdf') || await exists(d3, name + '.csv') || await exists(d3, name + '.docx'); n++) name = `${base}_${n}`;
-  const pdf = jpegToPdf(pdfPages, `${rep.model} ${rep.sn} スプリアス測定結果`);   // v0.5.25：画面は元の PNG のまま重ねる。v0.5.34：複数ページ
+  const pdf = jpegToPdf(pdfPages, `${rep.model} ${rep.sn} スプリアス測定結果`);   // 画面は元の PNG のまま重ねる。v0.5.34：複数ページ
   await writeFile(d3, name + '.pdf', new Blob([pdf], { type: 'application/pdf' }));
-  // v0.5.10：同じ内容の Word（.docx）
+  // 同じ内容の Word（.docx）
   if (CONFIG.report.docx) {
     const docx = await buildReportDocx(cv.reportContent, `${rep.model} ${rep.sn} スプリアス測定結果`, createdAt);
     await writeFile(d3, name + '.docx', new Blob([docx], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }));
   }
   // 同じ内容の CSV
   const L = ['[INFO]', csvRow(['key', 'value'])];
-  for (const r of [['file_name', name], ['app_version', APP_VERSION], ['mock_data', MOCK ? 'YES（模擬データ・実測ではない）' : 'NO'], ['created_at', isoLocal(createdAt)], ['model', rep.model], ['serial_number', rep.sn], ['operator', reportOperators(rep)], ['method_note', CONFIG.report.methodNote || ''], ['excluded_points', excludedPointLines(rep).join(' / ')], ['cable_loss_note', rep.sel && Object.values(rep.sel).some((x) => x && !x.m.cableDb) ? cableOmittedFor(rep) : ''], ['meter_used', rep.meterUsed === false ? 0 : 1], ['lpf_note', CONFIG.lpfNote], ['oob_report_choice', rep.oobReportChoice || 'all'], ['zoom_in_report', rep.zoomInReport ? 1 : 0], ['oob_omitted_bands', (rep.oobOmitted || []).map((x) => `${x.band}（測定時の判定 ${x.origJudgement}${x.origDbc !== null ? ` ${x.origDbc.toFixed(1)}dBc` : ''}）`).join(' / ')]]) L.push(csvRow(r));   // v0.5.35：成績書で省略した帯域外   // v0.5.30：meter_used
-  // v0.5.15：電力計の読み（判定には使わない。参考に ZS407 の搬送波との差）・機材
+  for (const r of [['file_name', name], ['app_version', APP_VERSION], ['mock_data', MOCK ? 'YES（模擬データ・実測ではない）' : 'NO'], ['created_at', isoLocal(createdAt)], ['model', rep.model], ['serial_number', rep.sn], ['operator', reportOperators(rep)], ['method_note', CONFIG.report.methodNote || ''], ['excluded_points', excludedPointLines(rep).join(' / ')], ['cable_loss_note', rep.sel && Object.values(rep.sel).some((x) => x && !x.m.cableDb) ? cableOmittedFor(rep) : ''], ['meter_used', rep.meterUsed === false ? 0 : 1], ['lpf_note', CONFIG.lpfNote], ['oob_report_choice', rep.oobReportChoice || 'all'], ['zoom_in_report', rep.zoomInReport ? 1 : 0], ['oob_omitted_bands', (rep.oobOmitted || []).map((x) => `${x.band}（測定時の判定 ${x.origJudgement}${x.origDbc !== null ? ` ${x.origDbc.toFixed(1)}dBc` : ''}）`).join(' / ')]]) L.push(csvRow(r));   // 成績書で省略した帯域外   // meter_used
+  // 電力計の読み（判定には使わない。参考に ZS407 の搬送波との差）・機材
   for (const b of Object.keys(PRESETS)) {
     const mr = rep.meter[b], r = rep.sel[b];
     L.push(csvRow([`meter_power_W_${b}`, mr.w ?? '']));
     L.push(csvRow([`meter_swr_${b}`, mr.swr ?? '']));
     L.push(csvRow([`carrier_minus_meter_dB_${b}`, r && mr.w > 0 && isFinite(r.a.carrier.c) ? (r.a.carrier.c - 10 * Math.log10(mr.w * 1000)).toFixed(2) : '']));
   }
-  for (const sec of parseIni(rep.equipText)) if (!equipSkipped(sec.name, equipSkipFor(rep))) for (const [k, v] of sec.items) L.push(csvRow([`equipment_${sec.name}_${k}`, v]));   // v0.5.30：電力計を使わなかったときは載せない
+  for (const sec of parseIni(rep.equipText)) if (!equipSkipped(sec.name, equipSkipFor(rep))) for (const [k, v] of sec.items) L.push(csvRow([`equipment_${sec.name}_${k}`, v]));   // 電力計を使わなかったときは載せない
   L.push('', '[REPORT]', csvRow(REPORT_COLS.map((c) => c[0])));
   for (const b of Object.keys(PRESETS)) { const r = rep.sel[b]; if (r) { const rr = reportRow(r.m, r.a); L.push(csvRow(REPORT_COLS.map((c) => rr[c[1]]))); } }
   L.push('', '[SOURCES]', csvRow(['band', 'measurement']));
@@ -4263,7 +4350,7 @@ function renderResults() {
     }
     tb.appendChild(tr);
   }
-  // v0.5.2：提出時の注釈（定型文）
+  // 提出時の注釈（定型文）
   const nb = $('notesBox');
   nb.innerHTML = '';
   for (const { m, a } of results) {
@@ -4323,7 +4410,7 @@ function renderResults() {
 /* =====================================================================
  * 初期化
  * ===================================================================== */
-// v0.5.36：ボタンの横に所要時間の目安（CONFIG.timeHints）
+// ボタンの横に所要時間の目安（CONFIG.timeHints）
 function showTimeHints() {
   const h = CONFIG.timeHints || {};
   document.querySelectorAll('.tmhint').forEach((el) => {
@@ -4341,12 +4428,12 @@ function init() {
     ? '<span class="status ok">ブラウザ対応OK</span>'
     : `<span class="status ng">非対応：${hasSerial ? '' : 'Web Serial '}${hasFs ? '' : 'File System Access '}（Edge か Chrome の最新版で開いてください）</span>`;
   $('inFc144').value = PRESETS['144MHz'].fcDefaultMHz.toFixed(3);
-  // v0.5.10：測定者はブラウザに覚えておく（このブラウザ・この PC だけ）
+  // 測定者はブラウザに覚えておく（このブラウザ・この PC だけ）
   try { $('inOperator').value = localStorage.getItem(CONFIG.report.operatorStorageKey) || ''; } catch (e) { /* 使えないときは毎回入力 */ }
-  setupMeterUsed();   // v0.5.30
-  if ($('chkMod')) setupModulation();   // v0.6.3
-  showTimeHints();   // v0.5.36
-  if ($('blBadge144MHz')) { document.addEventListener('change', scheduleBaselineRefresh); document.addEventListener('input', scheduleBaselineRefresh); renderBaselineBadges(); }   // v0.5.37
+  setupMeterUsed();
+  if ($('chkMod')) setupModulation();
+  showTimeHints();
+  if ($('blBadge144MHz')) { document.addEventListener('change', scheduleBaselineRefresh); document.addEventListener('input', scheduleBaselineRefresh); renderBaselineBadges(); }
   $('inOperator').addEventListener('change', () => { try { localStorage.setItem(CONFIG.report.operatorStorageKey, $('inOperator').value.trim()); } catch (e) { /* 無視 */ } });
   $('inFc430').value = PRESETS['430MHz'].fcDefaultMHz.toFixed(3);
   {
@@ -4355,7 +4442,7 @@ function init() {
       `<label>内蔵アッテネータ [dB]（${CONFIG.internalAttenuateMin}〜${CONFIG.internalAttenuateMax}、${CONFIG.internalAttenuateWarnBelow}以上）<input id="inIntAtt" type="number" min="${CONFIG.internalAttenuateMin}" max="${CONFIG.internalAttenuateMax}" step="1" value="${CONFIG.internalAttenuate}"></label>` +
       `<label class="radio"><input type="checkbox" id="chkScreen">画面方式：画面の掃引（${CONFIG.screen.points}点）で判定し、同じ画面を撮影（オフ：従来の細かい掃引。オンのとき搬送波付近は常にオン・高調波の測り直しはオフ）</label>` +
       `<label class="radio"><input type="checkbox" id="chkSegmented">【通常はオフ】スプリアス領域を区間ごとの画面（表6の RBW：1k/10k/100k/1GHz超）で測る（オフ：全域 1 画面 RBW ${CONFIG.screen.fullRange.rbwKHz}kHz。画面方式のときだけ）</label>` +
-      `<label>帯域外を測る帯域 <select id="selOobBands"><option value="144MHz">144MHz帯だけ</option><option value="430MHz">430MHz帯だけ</option><option value="both">両方</option></select></label>` +   // v0.5.33
+      `<label>帯域外を測る帯域 <select id="selOobBands"><option value="144MHz">144MHz帯だけ</option><option value="430MHz">430MHz帯だけ</option><option value="both">両方</option></select></label>` +
       `<label class="radio"><input type="checkbox" id="chkRbw300">1GHz超を RBW ${o.rbwAbove1G.rbwKHz}kHz で掃引（オフ：850kHz）</label>` +
       `<label class="radio"><input type="checkbox" id="chkNear">搬送波付近（2.5BN〜±${o.near.halfSpanHz / 1e6}MHz）を RBW ${o.near.rbwKHz}kHz で別に掃引${CONFIG.analysis.spurWideOnly ? '（参考。判定には使わない。v0.8.0）' : ''}</label>` +
       `<label class="radio"><input type="checkbox" id="chkHarm">高調波（2倍〜）を RBW ${o.harm.rbwKHz}kHz で測り直す${CONFIG.analysis.spurWideOnly ? '（参考。判定には使わない。v0.8.0）' : ''}</label>` +
@@ -4365,12 +4452,11 @@ function init() {
     $('chkHarm').checked = !!o.defaults.harm;
     $('chkKnown').checked = !!o.defaults.known;
     $('chkScreen').checked = !!o.defaults.screen;
-    $('selOobBands').value = CONFIG.oobBands.length > 1 ? 'both' : CONFIG.oobBands[0];   // v0.5.33
+    $('selOobBands').value = CONFIG.oobBands.length > 1 ? 'both' : CONFIG.oobBands[0];
     $('chkSegmented').checked = !!o.defaults.segmented;
   }
   $('presetView').textContent = JSON.stringify({ PRESETS, LIMITS, CONFIG }, null, 2);
-  document.querySelectorAll('input[name="saModel"]').forEach((r) => r.addEventListener('change', updateSaOobNote));   // v0.5.34
-
+  document.querySelectorAll('input[name="saModel"]').forEach((r) => r.addEventListener('change', updateSaOobNote));
   $('btnConnect').onclick = async () => {
     try {
       dev = MOCK ? new MockTinySA() : new TinySA();
@@ -4382,8 +4468,8 @@ function init() {
       if (hit) {
         document.querySelector(`input[name="saModel"][value="${hit[0]}"]`).checked = true;
         $('saDetect').textContent = `自動判別：${hit[1].label}（${hit[1].note}）`;
-        updateSaOobNote();   // v0.5.34
-        scheduleBaselineRefresh();   // v0.5.37：測定器の機種で照合条件が変わる
+        updateSaOobNote();
+        scheduleBaselineRefresh();   // 測定器の機種で照合条件が変わる
       } else {
         $('saDetect').textContent = '自動判別できませんでした。機種を手動で選んでください';
       }
@@ -4420,7 +4506,7 @@ function init() {
     } finally { busy = false; updateButtons(); }
   };
 
-  // v0.5.16：保存先フォルダを覚えておき、次に開いたときに使う（ユーザー指定 2026-12-15）。
+  // 保存先フォルダを覚えておき、次に開いたときに使う。
   // ブラウザの許可で「毎回許可」（Chrome 122 以降の 3 択）を選んでいれば自動、そうでなければボタン 1 回で使える
   const useRootDir = async (h, how) => {
     rootDir = h;
@@ -4428,7 +4514,7 @@ function init() {
     $('folderStatus').className = 'status ok';
     $('folderStatus').textContent = `選択済み：${rootDir.name}\\${DATA_DIR}\\…`;
     log(`保存先: ${rootDir.name}${how ? '（' + how + '）' : ''}`);
-    await loadEquipment();   // v0.5.15
+    await loadEquipment();
     const ia = readIntAtt();
     if (!ia.err) {
       for (const band of Object.keys(PRESETS)) {
@@ -4458,12 +4544,12 @@ function init() {
   $('btnFolder').onclick = async () => {
     try {
       rootDir = await window.showDirectoryPicker({ mode: 'readwrite' });
-      try { await idbSet(CONFIG.folderMemory.key, rootDir); } catch (e) { log('保存先フォルダを覚えられませんでした: ' + e.message); }   // v0.5.16
+      try { await idbSet(CONFIG.folderMemory.key, rootDir); } catch (e) { log('保存先フォルダを覚えられませんでした: ' + e.message); }
       $('btnFolderRestore').style.display = 'none';
       $('folderStatus').className = 'status ok';
       $('folderStatus').textContent = `選択済み：${rootDir.name}\\${DATA_DIR}\\…`;
       log('保存先: ' + rootDir.name);
-      await loadEquipment();   // v0.5.15
+      await loadEquipment();
       const ia = readIntAtt();
       if (!ia.err) {
         for (const band of Object.keys(PRESETS)) {
@@ -4475,7 +4561,7 @@ function init() {
       log('フォルダ選択取消: ' + e.message);
     }
   };
-  $('btnEquipSave').onclick = async () => { try { await saveEquipment(); } catch (e) { log('機材ファイルの保存エラー: ' + e.message); $('equipStatus').textContent = '保存失敗：' + e.message; } };   // v0.5.15
+  $('btnEquipSave').onclick = async () => { try { await saveEquipment(); } catch (e) { log('機材ファイルの保存エラー: ' + e.message); $('equipStatus').textContent = '保存失敗：' + e.message; } };
   $('btnEquipReload').onclick = () => loadEquipment();
   document.querySelectorAll('.btnMeasure').forEach((b) => {
     b.onclick = () => measure(b.dataset.band, b.dataset.lpf === '1');
@@ -4504,7 +4590,7 @@ function init() {
     $('radioNote').textContent = `PTT：${mode === 'manual' ? '手動' : (mode === 'dtr' ? '自動（AIOC DTR）' : '自動（デバッグリンク）')}　設定：${rm.autoSet === 'debuglink' ? '自動（VFO・周波数・FM・最大出力）' : (rm.ptt === 'manual' ? '手動' : '手動（BK で案内）')}${rm.note ? '　※' + rm.note : ''}${rm.autoSet === 'debuglink' ? `　AIOC は ${CONFIG.aioc.baudRfDm32} で接続` : ''}`;
     if (rm.name && !$('inModel').value.trim()) $('inModel').value = rm.name;
     updateButtons();
-    ensureAiocBaud(rm);   // v0.5.14：接続中なら速度を合わせる
+    ensureAiocBaud(rm);   // 接続中なら速度を合わせる
   };
   box.addEventListener('change', onRadio);
   $('inPttMethod').addEventListener('change', onRadio);
@@ -4574,7 +4660,7 @@ function init() {
 <script>
 'use strict';
 /* =====================================================================
- * spurious_report.html（v0.5.23、ユーザー指定 2026-12-16）
+ * spurious_report.html（v0.5.23）
  * - 測定 CSV（v0.5.9 以降、実測）と _submit_*.png から成績書を作る
  * - 各点の判定は CSV の point_status をそのまま使う（判定のやり直しはしない）
  * - 代表点（帯域外：判定した点の最大。スプリアス：搬送波付近の画面を除く最大、搬送波付近に超過があればその最大）と注記は今の決まりで選び直す
@@ -4621,7 +4707,7 @@ async function buildFromCsv(entry) {
   const attDb = Number(I.external_att_dB), cableDb = Number(I.cable_loss_dB) || 0;
   const fc = Number(I.fc_nominal_Hz);
   const opts = { rbw300: /300kHz/.test(I.opt_rbw_above_1GHz || ''), near: /^ON/.test(I.opt_near_carrier_scan || ''), harm: /^ON/.test(I.opt_harmonic_rescan || ''), known: /^ON/.test(I.opt_known_artifacts || ''),
-    screen: /^ON/.test(I.acquisition_method || ''), oobBands: /^ON/.test(I.oob_measured || '') ? [band] : [], segmented: !/全域 1 画面/.test(I.spur_screen_layout || '') };   // v0.5.33：oobBands（帯域外を測ったか）
+    screen: /^ON/.test(I.acquisition_method || ''), oobBands: /^ON/.test(I.oob_measured || '') ? [band] : [], segmented: !/全域 1 画面/.test(I.spur_screen_layout || '') };   // oobBands（帯域外を測ったか）
   const preset = effectivePreset(band, opts, fc);
   // 測定時の値で上書き（今の CONFIG ではなく CSV の記録を使う）
   if (I.oob_span_Hz) preset.oob = { ...preset.oob, spanHz: Number(I.oob_span_Hz) };
@@ -4629,12 +4715,12 @@ async function buildFromCsv(entry) {
   const srs = Object.keys(I).filter((k) => /^spur_range_\d+$/.test(k)).sort((x, y) => Number(x.slice(11)) - Number(y.slice(11))).map((k) => I[k]);
   const parsed = srs.map((t) => { const mm = String(t).match(/(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)Hz\s+RBW=(\d+(?:\.\d+)?)kHz/); return mm ? { startHz: Number(mm[1]), stopHz: Number(mm[2]), rbwKHz: Number(mm[3]) } : null; });
   if (parsed.length && parsed.every((x) => x)) preset.spur = { ...preset.spur, ranges: parsed.map((x, i) => ({ ...(preset.spur.ranges[i] || {}), ...x })) };
-  preset._csvLayout = String(I.spur_screen_layout || '').replace(/（JARD[^）]*）/g, '');   // 古い CSV の「（JARD の実測と同じ RBW）」は載せない（ユーザー指定 2026-12-16）
+  preset._csvLayout = String(I.spur_screen_layout || '').replace(/（JARD[^）]*）/g, '');   // 古い CSV の「（JARD の実測と同じ RBW）」は載せない
   const pt = (r) => ({ f: Number(r.freq_Hz_raw), c: Number(r.level_dBm_corrected), st: r.point_status || undefined });
   const oob = d.rows('DATA_OOB').map(pt), spur = d.rows('DATA_SPUR').map(pt), near = d.rows('DATA_NEAR').map(pt), harm = d.rows('DATA_HARM').map(pt);
-  const zoom = d.rows('DATA_ZOOM').map(pt);   // v0.5.34：拡大画面（無い CSV は空）
+  const zoom = d.rows('DATA_ZOOM').map(pt);   // 拡大画面（無い CSV は空）
   const a = { oob, spur, near, harm, zoom, carrier: { c: Number(R.carrier_level_corrected_dBm), f: Number(R.carrier_freq_Hz) } };
-  // v0.5.34：帯域外の dBc の基準（帯域外の画面の搬送波）。古い CSV には無いので、スプリアスと同じ基準
+  // 帯域外の dBc の基準（帯域外の画面の搬送波）。古い CSV には無いので、スプリアスと同じ基準
   a.carrierOob = R.oob_carrier_ref_corrected_dBm ? { c: Number(R.oob_carrier_ref_corrected_dBm), f: Number(R.oob_carrier_ref_freq_Hz) } : a.carrier;
   a.oobSkipped = /^測定せず/.test(R.oob_judgement || '');
   if ((R.measurement_valid || 'YES') !== 'YES') a.invalid = R.measurement_valid;
@@ -4644,12 +4730,12 @@ async function buildFromCsv(entry) {
   const judged = (r) => r.st === 'pass' || r.st === 'fail';
   a.oobPeak = pk(oob, judged);
   a.spurPeak = pk([...spur, ...near, ...harm, ...zoom], judged);
-  a.reportSpurPeak = pk(near, (r) => r.st === 'fail') || pk([...spur, ...harm, ...zoom], judged) || a.spurPeak;   // v0.5.34：拡大画面を含む
+  a.reportSpurPeak = pk(near, (r) => r.st === 'fail') || pk([...spur, ...harm, ...zoom], judged) || a.spurPeak;   // 拡大画面を含む
   a.cls = limitClass(Number(I.tx_power_W));
   const m = { band, model: I.model, sn: I.serial_number, lpf: /あり/.test(I.lpf || ''), mod: { on: /Hz|G\.227/.test(I.spur_modulation || ''), toneHz: parseInt(I.spur_modulation, 10) || CONFIG.modulation.toneHz, source: /G\.227/.test(I.spur_modulation || '') ? 'g227' : 'sine' } /* v0.6.3：無い（古い CSV）ときは無変調 */, startedAt: new Date(I.measured_at), deviceVersion: I.device_version || '', saModel: I.device_model || 'ZS407',
     powerW: Number(I.tx_power_W), attDb, cableDb, intAtt: Number(I.internal_attenuate_dB), fcNominalHz: fc, operator: I.operator || '', opts, preset,
     extGain: { applied: Number(I.analyzer_ext_gain_dB || 0) !== 0, db: Number(I.analyzer_ext_gain_dB || 0) },
-    screens: d.rows('SCREENS').map((r) => ({ id: r.screen, startHz: Number(r.start_Hz), stopHz: Number(r.stop_Hz), rbwKHz: r.rbw_kHz })), submitImgs: {} };   // v0.5.35：rbw_kHz（拡大画面の見出し用。v0.5.34 は読んでおらず undefined になっていた）
+    screens: d.rows('SCREENS').map((r) => ({ id: r.screen, startHz: Number(r.start_Hz), stopHz: Number(r.stop_Hz), rbwKHz: r.rbw_kHz })), submitImgs: {} };   // rbw_kHz（拡大画面の見出し用。v0.5.34 は読んでおらず undefined になっていた）
   if (I.oob_device === 'RSP1B') {
     const meta = JSON.parse(I.rsp_metadata);
     m.rsp = { meta, peak: { f: Number(R.oob_peak_freq_Hz) }, enbw: Number(meta.enbw_hz) };
@@ -4662,7 +4748,7 @@ async function buildFromCsv(entry) {
     }
   }
   const base = entry.name.replace(/\.csv$/i, '');
-  for (const [k, sfx] of [['oob', '_submit_oob.png'], ['spur', '_submit_spur.png'], ['zoom', '_submit_zoom.png']]) {   // v0.5.34：拡大画面
+  for (const [k, sfx] of [['oob', '_submit_oob.png'], ['spur', '_submit_spur.png'], ['zoom', '_submit_zoom.png']]) {   // 拡大画面
     try { m.submitImgs[k] = await (await (await entry.dir.getFileHandle(base + sfx)).getFile()); } catch (e) { /* 画像なし */ }
   }
   return { m, a, saved: entry.name };
@@ -4677,7 +4763,7 @@ async function buildFromCsv(entry) {
 // フォルダの中の測定 CSV を探す
 async function scanFolder() {
   RP.units.clear();
-  // v0.8.1：新しい保存フォルダ（DATA_DIR）と v0.8.0 までのフォルダ（DATA_DIR_OLD）の両方から探す。同じ機種・SN は 1 つにまとめ、ファイルは両方を一覧に出す
+  // 新しい保存フォルダ（DATA_DIR）と v0.8.0 までのフォルダ（DATA_DIR_OLD）の両方から探す。同じ機種・SN は 1 つにまとめ、ファイルは両方を一覧に出す
   const tops = await dataDirs();
   if (!tops.length) throw new Error(`選んだフォルダの中に ${DATA_DIR} も ${DATA_DIR_OLD} もありません`);
   let nFiles = 0, nSkip = 0;
@@ -4743,7 +4829,7 @@ async function prepareSelection() {
     log(`${PRESETS[b].label}：${sel[b].saved}`);
   }
   const meter = {}; for (const b of Object.keys(PRESETS)) meter[b] = meterReading(b);
-  RP.cur = applyOobOmit({ model: u.model, sn: u.sn, sel, meter, meterUsed: meterUsed(), equipText: $('equipText').value });   // v0.5.30：meterUsed　v0.5.35：帯域外の省略
+  RP.cur = applyOobOmit({ model: u.model, sn: u.sn, sel, meter, meterUsed: meterUsed(), equipText: $('equipText').value });   // meterUsed　v0.5.35：帯域外の省略
 }
 reportSelection = () => RP.cur;
 
@@ -4757,9 +4843,268 @@ async function useFolder(h) {
   fillUnits();
 }
 
+// JARD 基本保証の書面用原本。セル位置が変わった版には転記しない。
+const paperTemplates = {
+  open: ['開局用無線局免許申請書.xlsx','75cfd42ac1a06f652d05f8256b4f6baa4ed2dcd21d034090fb5c19f63bcf3dbf'],
+  change: ['変更用無線局免許申請書.xlsx','5274686864f8b02511d5fa9b951f72f68f380b3104ef52f22dd26aa9eac4c4ab'],
+  start: ['kaisetsu.xlsx','21e931327de0ef3b460dd414406faec5cafac83aff7770ceda88c605c23f89aa'],
+  modify: ['henko.xlsx','92ffc57beae93300ea1987d4df36121e637ecf21a08084f3a5259e4345b179d5'],
+  pledge: ['deviation_prevention.docx','42735f8ecb9dd81ec707969a90ea3969747a6797df71950ef149afc611233d1c']
+};
+async function paperOriginals(files) {
+  const originals = {};
+  for (const file of files) {
+    if (file.size > 1000000) throw Error('公式原本を選んでください。');
+    const bytes = await file.arrayBuffer();
+    const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)), b=>b.toString(16).padStart(2,'0')).join('');
+    const key = Object.keys(paperTemplates).find(k=>paperTemplates[k][1] === hash);
+    if (!key) throw Error(file.name + ' は対応する原本と異なります。編集済みのファイルや改訂版には転記できません。');
+    originals[key] = bytes;
+  }
+  return originals;
+}
+
+// 照合済みの Office 原本から全パーツを取り出し、指定した XML だけを差し替える。
+async function fillPaper(bytes, values, part = '') {
+  const view = new DataView(bytes), parts = [], decoder = new TextDecoder();
+  const u16 = i=>view.getUint16(i,true), u32 = i=>view.getUint32(i,true);
+  for (let i = u32(bytes.byteLength - 6); u32(i) === 0x02014b50; i += 46+u16(i+28)+u16(i+30)+u16(i+32)) {
+    const name = decoder.decode(new Uint8Array(bytes,i+46,u16(i+28)));
+    const local = u32(i+42), start = local+30+u16(local+26)+u16(local+28);
+    let data = new Uint8Array(bytes,start,u32(i+20));
+    if (u16(i+10) === 8) {
+      const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+      data = new Uint8Array(await new Response(stream).arrayBuffer());
+    }
+    if (name === (part === 'pledge' ? 'word/document.xml' : 'xl/worksheets/sheet1.xml')) {
+      const doc = new DOMParser().parseFromString(decoder.decode(data),'application/xml');
+      if (part === 'pledge') {
+        const rows = doc.getElementsByTagName('w:p');
+        [values.model, values.serial, values.limits].forEach((text,j)=>{
+          const runs = rows[9+j].getElementsByTagName('w:t');
+          runs[runs.length-1].textContent = ' ' + text;
+        });
+      } else {
+        const tag = t=>doc.createElementNS(doc.documentElement.namespaceURI,t);
+        // 公式 PDF と同じく、願書は横 1 枚、申請書は申請・事項・工事設計の 3 枚。
+        const setup = doc.querySelector('pageSetup');
+        const application = setup.getAttribute('orientation') === 'portrait';
+        setup.setAttribute('scale', application ? '89' : '68');
+        if (part === 'design') {
+          // 追加分は工事設計書だけ印刷する。原本の結合セルや入力規則の参照先は動かさない。
+          const first = values.F192 ? 183 : 174;
+          for (const row of doc.querySelectorAll('sheetData > row')) {
+            if (Number(row.getAttribute('r')) < first) row.setAttribute('hidden','1');
+          }
+        } else if (application) {
+          const breaks = tag('rowBreaks');
+          breaks.setAttribute('count','2'); breaks.setAttribute('manualBreakCount','2');
+          for (const id of (values.V101 ? [90,178] : [79,168])) {
+            const br = breaks.appendChild(tag('brk'));
+            br.setAttribute('id',id); br.setAttribute('max','16383'); br.setAttribute('man','1');
+          }
+          setup.after(breaks);
+        }
+        for (const [ref,text] of Object.entries(values)) {
+          if (!text) continue;
+          const cell = doc.querySelector('c[r="'+ref+'"]');
+          if (cell && /^(C(1[2-9]|2[01])|[DFH](1[3-9]|2[01])|R(183|219|255)|V(90|101)|U(145|156)|AJ(190|226|262|199|235|271))$/.test(ref)) cell.replaceChildren();
+          if (!cell || cell.children.length) throw Error('原本の転記先を確認してください。' + ref);
+          cell.setAttribute('t','inlineStr');
+          cell.appendChild(tag('is')).appendChild(tag('t')).textContent = text;
+        }
+        for (const f of doc.querySelectorAll('c > f')) {
+          // 変更用原本の T110 は住所欄でなく「その他の変更」の M45 を参照している。
+          if (f.parentElement.getAttribute('r')==='T110' && f.textContent==='M45') f.textContent='M61';
+          if (Object.hasOwn(values,f.textContent)) {
+            f.parentElement.setAttribute('t','str');
+            f.parentElement.querySelector('v').textContent=values[f.textContent] || '';
+          }
+        }
+      }
+      data = new TextEncoder().encode(new XMLSerializer().serializeToString(doc));
+    }
+    parts.push({name,data});
+  }
+  return zipStore(parts,new Date());
+}
+
+function paperCells(a, txs) {
+  const change = a.kind === 'change', zip = a.postal.replace('-','');
+  const name = a.family + ' ' + a.given, addr = [a.address,a.building].filter(Boolean).join(' ');
+  const firstApp = change
+    ? {P58:zip.slice(0,3), V58:zip.slice(3), M59:a.address, M61:a.building, S63:a.kana1, AI63:a.kana2,
+       S65:a.family, AI65:a.given, T75:a.call, Z82:a.kana1, AL82:a.kana2, Z84:a.family, AL84:a.given, T86:a.tel, T88:a.email}
+    : {P32:zip.slice(0,3), V32:zip.slice(3), M33:a.address, M35:a.building, S37:a.kana1, AI37:a.kana2,
+       S39:a.family, AI39:a.given, Y71:a.kana1, AL71:a.kana2, Y73:a.family, AL73:a.given, T75:a.tel, T77:a.email};
+  const movement = a.station==='fixed' ? '☑移動しない' : '☑移動する（陸上､海上及び上空）';
+  Object.assign(firstApp,change ? {Y107:zip.slice(0,3),AE107:zip.slice(3),T109:a.address,V101:'☑ 個人',U156:movement}
+                           : {Z100:a.tel,V90:'☑ 個人',U145:movement});
+  const request = change ? {Y6:a.tel,Y8:a.email} : {U6:a.tel,U8:a.email};
+  Object.assign(request,{D7:addr,D9:name.trim()});
+  if (zip) [...zip].forEach((digit,i)=>request[(change?'DFHKLMN':'DEFHIJK')[i]+'6']=digit);
+  const apps = [], requests = [], capacity = change ? 9 : 10;
+  txs.forEach((tx,i)=>{
+    if (i%3 === 0) apps.push(i === 0 ? firstApp : {});
+    if (i%capacity === 0) {
+      const sheet = {...request};
+      // 開設願書の印刷済み番号が追加ページで第 1 送信機に戻らないようにする。
+      if (!change && i) for (let j=0; j<capacity; j++) sheet['C'+(12+j)] = '第'+(i+j+1)+'送信機';
+      requests.push(sheet);
+    }
+    const app = apps.at(-1), page = requests.at(-1);
+    const n = (change ? 13 : 12) + i%capacity;
+    if (!change && Number(tx.num)!==i+1) throw Error('開局時は第 1 送信機から順に番号を付けてください。');
+    if (change) page['C'+n] = '第（'+tx.num+'）送信機';
+    page[(change?'J':'D')+n] = tx.model;
+    page[(change?'P':'L')+n] = tx.approval;
+    const shift = 36*(i%3) + (change ? 9 : 0);
+    if (change) {
+      page[({'取替':'D','増設':'F','変更':'H'})[tx.action]+n]='☑';
+      app['R'+(174+shift)]='☑ '+tx.action;
+    }
+    if (tx.count) app['AJ'+(190+shift)]='×';
+    for (const [col,row,key] of [['F',183,'num'],['R',178,'emission'],['S',186,'modcode'],
+         ['W',190,'pa'],['AL',190,'count'],['AS',190,'volts'],['S',206,'rated']]) app[col+(row+shift)] = tx[key];
+  });
+  return [apps,requests];
+}
+async function paperWorkbooks(src, keys, a, txs) {
+  const [apps, requests] = paperCells(a,txs);
+  const files = [];
+  for (const [i,values] of apps.entries()) {
+    const name = i ? '工事設計書_'+(i+1)+'.xlsx' : paperTemplates[keys[0]][0];
+    files.push({name, data:await fillPaper(src[keys[0]],values,i ? 'design' : '')});
+  }
+  for (const [i,values] of requests.entries()) {
+    const name = paperTemplates[keys[1]][0].replace('.xlsx',i ? '_'+(i+1)+'.xlsx' : '.xlsx');
+    files.push({name,data:await fillPaper(src[keys[1]],values)});
+  }
+  for (const tx of txs) if (tx.pledge) files.push({name:'誓約書_第'+tx.num+'送信機.docx',data:await fillPaper(src.pledge,tx,'pledge')});
+  return files;
+}
+function setupPaper() {
+  const form = $('paperForm'), boxes = $('transmitters');
+  const fields = box => Object.fromEntries(Array.from(box.elements).filter(x=>x.name).map(x=>[x.name,x.type==='checkbox'?x.checked:x.value.trim()]));
+  const units = () => Array.from(boxes.children, fields);
+  const base = 'https://www.jard.or.jp/warranty/kihondata/';
+  function refresh() {
+    const a = fields(form), change = a.kind === 'change', txs = units();
+    $('certRow').hidden = $('callRow').hidden = !change;
+    $('newTx').disabled = txs.length >= 999;
+    $('paperCount').textContent = '送信機 ' + txs.length + ' 台　工事設計書 ' + Math.ceil(txs.length/3) +
+      ' 枚　保証願書 ' + Math.ceil(txs.length/(change ? 9 : 10)) + ' 枚' +
+      (txs.length > 3 ? '（工事設計書の 2 枚目以降は別ファイル）' : '');
+    $('paperStatus').textContent = '';
+    const list = $('requiredDocs');
+    list.replaceChildren();
+    const add = text=>{ list.appendChild(document.createElement('li')).textContent = text; };
+    add(change ? '変更等申請書及び届出書（特例様式）と変更保証願書。変更箇所と対象の送信機を確認してください。'
+               : '無線局免許申請書と開設保証願書。申請手数料の収入印紙を貼付してください。');
+    if (!change || a.cert) add('宛名と切手を付けた返信用封筒 1 枚' + (change ? 'と証明書交付用の収入印紙。' : '。'));
+    else add('免許事項証明書を請求しない場合は、申請書の交付請求文を記載例に従って訂正してください。');
+    if (change) add('変更用原本の事項書の住所 2 行目（T110）は、下書きでは申請者住所の 2 行目（M61）を参照します。');
+    $('safetyForm').hidden = a.station!=='fixed';
+    $('secondaryForm').hidden = !a.secondary && !txs.some(t=>t.category==='vtx');
+    if (!$('safetyForm').hidden) add('電波の強度に関する適合確認資料を毎回添付します。半波長ダイポール用の確認書または簡易な適合確認プログラムを使用します。');
+    if (!$('secondaryForm').hidden) add('二次業務の周波数の使用に当たっての確認書。');
+    const notes = {
+      listed:'保証可能機器リストの型式と番号を照合してください。',
+      built:'送信機系統図。新規格に従って設計・製造した場合は指定文を記入します。測定資料を求められる場合があります。',
+      maker:'メーカー発行の系統図と主要 1 波の両領域の管面画像。',
+      kit:'メーカーまたは販売者発行の系統図と主要 1 波の両領域の管面画像。新規格設計を示す資料を添付できる場合は画像を省略できます。',
+      modified:'メーカー発行の系統図と改造証明またはメーカー公表の改造資料の写し。',
+      vtx:'メーカーまたは販売者発行の系統図。'
+    };
+    txs.forEach((t,i)=>{
+      const box = boxes.children[i];
+      box.querySelector('[data-remove]').disabled = txs.length===1;
+      box.elements.limits.parentElement.hidden = !t.pledge;
+      box.elements.serial.required = box.elements.limits.required = t.pledge;
+      box.elements.action.parentElement.hidden = !change;
+      box.elements.action.required = change;
+      box.elements.action.disabled = !change;
+      add('第'+t.num+'送信機　'+(notes[t.category] || '機器の区分と追加資料を JARD に確認してください。')+
+        (t.pledge?' 送信周波数の制限に関する誓約書に日付と署名を入れ、申込の都度添付します。':''));
+    });
+    add('附属装置がある場合は諸元と接続を確認してください。保証料を事前に払い、払込証明を願書に貼付して JARD へ郵送します。');
+    const links = $('originals');
+    links.replaceChildren();
+    const keys = change ? ['change','modify'] : ['open','start'];
+    if (txs.some(t=>t.pledge)) keys.push('pledge');
+    for (const k of keys) {
+      const link = links.appendChild(document.createElement('a'));
+      link.href = base + paperTemplates[k][0];
+      link.textContent = ({start:'開設保証願書',modify:'変更保証願書',pledge:'誓約書',open:'免許申請書',change:'変更等申請書'})[k]+'　';
+      link.target='_blank'; link.rel='noopener';
+    }
+    return keys;
+  }
+  function addTx() {
+    const box = $('txFields').content.firstElementChild.cloneNode(true);
+    boxes.append(box);
+    const used = new Set(units().map(t=>Number(t.num)));
+    let num = 1;
+    while (used.has(num)) num++;
+    box.elements.num.value = num;
+    box.querySelector('[data-copy]').onclick = ()=>{
+      const u = RP.units.get($('selUnit').value);
+      if (!u) return alert('先に保存フォルダから機種と製造番号を選んでください。');
+      if ((box.elements.model.value || box.elements.serial.value) && !confirm('入力中の名称と製造番号を置き換えますか？')) return;
+      box.elements.model.value=u.model; box.elements.serial.value=u.sn; refresh();
+    };
+    box.querySelector('[data-remove]').onclick = ()=>{
+      if (confirm('この送信機の入力内容を削除しますか？')) {
+        box.remove();
+        if (form.elements.kind.value==='open') Array.from(boxes.children).forEach((b,i)=>b.elements.num.value=i+1);
+        refresh(); }
+    };
+    box.querySelector('[data-print]').onclick = ()=>{
+      const t=fields(box), diagram=$('diagram');
+      const paths=t.paths.split('\n').filter(x=>x.trim()).map(x=>x.split(/→|->/).map(v=>v.trim()));
+      if (!box.elements.num.reportValidity() || !t.model || !paths.length || paths.some(row=>row.length<2 || row.includes('')))
+        return alert('番号・型式と、矢印で区切った信号経路を入力してください。');
+      diagram.replaceChildren();
+      const line=(tag,text)=>{const el=diagram.appendChild(document.createElement(tag));el.textContent=text;return el;};
+      line('h1','第'+t.num+'送信機　送信機系統図'+(t.category==='built'?'':'（補足資料）'));
+      line('h2',[t.model,t.serial].filter(Boolean).join('　'));
+      line('p',[t.emission,t.rated && t.rated+' W',t.modcode && '変調方式コード '+t.modcode].filter(Boolean).join('　'));
+      for (const path of paths) {
+        const row=line('div','');
+        path.forEach((v,i)=>{if(i) row.append(' → ');row.appendChild(document.createElement('span')).textContent=v;});
+      }
+      if (t.pa) line('p','終段　'+[t.pa,t.count && '× '+t.count,t.volts && t.volts+' V'].filter(Boolean).join('　'));
+      line('p',t.remarks);
+      diagram.hidden=false;
+      try { window.print(); } finally { diagram.hidden=true; }
+    };
+    refresh();
+  }
+  $('newTx').onclick=addTx;
+  form.oninput=refresh;
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    const keys=refresh(), a=fields(form), txs=units(), status=$('paperStatus');
+    try {
+      if (txs.some(t=>!t.model || (t.pledge && (!t.serial || !t.limits)))) throw Error('型式、誓約書の製造番号と設定範囲を確認してください。');
+      if (new Set(txs.map(t=>Number(t.num))).size!==txs.length) throw Error('送信機番号が重複しています。');
+      const src=await paperOriginals($('paperFiles').files);
+      for (const key of keys) if (!src[key]) throw Error(paperTemplates[key][0]+' を含めて原本を選択してください。');
+      const files=await paperWorkbooks(src,keys,a,txs);
+      const link=document.createElement('a');
+      link.href=URL.createObjectURL(new Blob([zipStore(files,new Date())],{type:'application/zip'}));
+      link.download='基本保証_'+(a.kind==='open'?'開局':'変更')+'_下書き.zip';
+      link.click(); setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+      status.textContent=files.length+' 件の下書きを作成しました。印刷前に未記入欄を確認してください。';
+    } catch (e) { status.textContent=e.message; }
+  };
+  addTx();
+}
+
 async function rpInit() {
+  setupPaper();
   $('verText').textContent = `v${APP_VERSION}`;
-  setupMeterUsed();   // v0.5.30
+  setupMeterUsed();
   const okApi = 'showDirectoryPicker' in window;
   $('browserStatus').innerHTML = okApi ? ' <span class="status ok">ブラウザ対応OK</span>' : ' <span class="status ng">このブラウザは非対応です（Edge か Chrome を使ってください）</span>';
   $('btnFolder').onclick = async () => {
@@ -4779,7 +5124,7 @@ async function rpInit() {
       log('成績書: ' + msg);
       // プレビュー（保存したものと同じ内容をもう一度描く）
       const cv = await drawReportPage(RP.cur, new Date());
-      // v0.5.34：ページごとに表示
+      // ページごとに表示
       const pv = $('previewPages'); pv.innerHTML = '';
       for (const pc of cv.pages || [cv]) { const im = document.createElement('img'); im.className = 'preview'; im.alt = '成績書のプレビュー'; im.src = pc.toDataURL('image/jpeg', 0.8); pv.appendChild(im); }
     } catch (e) {
