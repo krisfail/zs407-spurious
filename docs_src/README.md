@@ -1,3 +1,64 @@
+# スプリアス測定支援（tinySA Ultra ZS405 ＋ RSP1B）
+
+[ja2izu/zs407-spurious v0.8.4](https://github.com/ja2izu/zs407-spurious/tree/849744f84aade49cfe2a51ad34811ec6652fa49c) からの派生版です。RSP1B を併用する場合は、この節の手順に従ってください。付属の PDF・Word 文書と次の章以降は、tinySA 単独で測定する場合の説明です。
+
+## ZS405 と RSP1B で 144 MHz 帯・430 MHz 帯を測る
+
+スプリアス領域と送信確認には ZS405、帯域外領域には RSP1B を使います。両方の測定で無線機、周波数、出力、フィルタの有無をそろえてください。読み込めるのは付属の取得ツールが出力した CSV です。RSP Spectrum Analyser の CSV は読み込めません。
+
+**送信機を受信機に直結しないでください。** [RSP1B の連続入力上限](https://sdrplay.com/product/rsp1b/)は 0 dBm です。測定目標値ではありません。送信電力と周波数に対応したダミーロード・結合器や電力減衰器を使い、損失の誤差と過渡ピークを含め上限を十分下回ることを接続前に確認してください。tinySA 用の画面の入力チェックでは RSP1B を保護できません。配線変更は送信停止後に行います。
+
+### 取得手順
+
+Windows x64 の [SDRplay API 3.15](https://www.sdrplay.com/downloads/)（標準のインストール先にある DLL と `inc` 内のヘッダ）、64 ビット版 Python、NumPy、CFFI を使用します。受信には純正 API を直接使います。RSP1B を 1 台だけ使用可能な状態にし、他の受信ソフトは終了してください。以下のコマンドは、NumPy と CFFI を使える環境で、リポジトリのルートから実行してください。
+
+1. **直接校正**　送信機を外し、tinySA Ultra の CAL OUT と RSP1B の入力端子を同軸ケーブルでつなぎます。取得ツールは RSP1B のバイアス T をオフにします。CAL OUT を 30 MHz に設定し、出力が安定してから次を実行します。`--cal-cable-db` には 30 MHz でのケーブル損失を dB で指定します。例の 0.2 は実測値に置き換えてください。省略時は 0 dB として扱います。
+
+   ```powershell
+   python tools/rsp1b_oob_capture.py --cal-out --cal-cable-db 0.2 --ref-dbm -30 --output cal30.json
+   ```
+
+2. **帯域外領域**　CAL OUT の出力を止め、校正用ケーブルを外して、入力保護を確認した測定系に切り替えます。無変調搬送波が安定した状態で次を実行し、取得後は速やかに送信を停止します。PTT は手動です。例の 145 MHz と 70 dB は、それぞれ実際の送信周波数と送信機から RSP1B までの総経路損失に置き換えてください。430 MHz 帯でも同じ手順です。ファイルは上書きしません。
+
+   ```powershell
+   python tools/rsp1b_oob_capture.py --fc-hz 145000000 --ref-dbm -30 --calibration cal30.json --path-loss-db 70 --output rsp145.csv
+   ```
+
+3. **スプリアス領域**　送信停止後に ZS405 の測定系へ戻し、Edge / Chrome で `spurious_measure.html` を開きます。接続後に機種を確認し、帯域外領域で「RSP1B（別測定の CSV）」を選択します。「帯域外を測る帯域」に対象を含め、ZS405 のベースラインを取り直します。測定ごとに CSV を選び、ZS405 側の ATT とケーブル損失を入力します。RSP1B 側の経路損失は CSV から読み取ります。
+4. **変調**　画面方式のスプリアス領域では、1 kHz 正弦波と ITU-T G.227 疑似音声を選べます。帯域外領域は無変調です。[cho45/pseudo-audio-signal](https://github.com/cho45/pseudo-audio-signal/tree/fa3860a9cf1ef521d7a3aa12697745c7b97019ed) の白色雑音生成と IIR・FIR 係数を利用しています（MIT、`LICENSE-pseudo-audio-signal`）。疑似音声は 44.1 / 48 kHz 対応です。変調音テストは送信を止めて小音量から行い、意図した出力先で音が出ることと、波形のピークがクリップしないことを確認してください。設定音量だけでは送信機の周波数偏移は決まりません。
+5. 測定 CSV と画像を保存し、`spurious_report.html` で読み込みます。校正 JSON と取得 CSV も保管してください。
+
+### 利得とレベルの扱い
+
+[RSP Spectrum Analyser 1.21.1 説明書](https://www.spectrumanalyser.co.uk/RSP-Spectrum-Analyser-User-Manual%20V1.21.1.pdf) （6、18、22、27 ページ）にあるように、基準レベルを変えると受信感度が変わります。表示位置の調整、機器ごとのレベル補正（Trim）、外部の損失や利得の補正（Offset）はそれぞれ独立しています。
+
+- AGC は無効です。`--ref-dbm`（既定 −30、−100 から +20 まで 10 dB 刻み）と実際の同調周波数で RSP1B の LNA 状態と IF 減衰量を選びます。対象は 30–60、120–250、420–1000 MHz（各上端を除く）です。既定では 30.2 MHz で状態 3、145.2 / 435.2 MHz で状態 7、IF 減衰量は各 59 dB です。基準レベルは入力定格ではありません。手動設定は `--ref-dbm` の代わりに `--rfgr`（状態番号）と `--ifgr-db` を両方指定します。
+### 搬送波の電力換算と帯域外の判定
+
+**CAL OUT で RSP1B を直接校正する場合**　[30 MHz の基本波](https://tinysa.org/wiki/pmwiki.php?n=TinySA4.TechnicalDescription)の公称出力は 50 Ω 負荷で −36.5 dBm です。校正と測定には同じ RSP1B を使い、基準レベル（手動の場合は LNA 状態と IF 減衰量）、FFT サイズ、サンプルレート、同調オフセットをそろえます。
+
+```text
+搬送波電力 [dBm] = −36.5 − 校正用ケーブルの損失 [dB]
+                 + (測定時の搬送波レベル [dBFS] − 校正時の基準信号レベル [dBFS])
+                 − (測定時の利得 [dB] − 校正時の利得 [dB]) + 測定経路の総損失 [dB]
+帯域外ピーク電力 [dBm] = 搬送波電力 [dBm] + 同じ FFT で求めた帯域外ピークの相対レベル [dBc]
+```
+
+30 MHz の校正だけでは、他の周波数帯での絶対精度は確認できません。既定では API の利得変更通知 `gainParams.currGain`（通知がない場合は `gainVals.curr`）から利得差を求めます。各周波数と利得設定で利得差を別途測定した場合は、測定時に `--gain-delta-db` で「測定時の利得 − 校正時の利得」を指定してください。
+
+**校正ファイルを使わない場合**　`--path-loss-db` を指定すると、搬送波レベル [dBFS] に 0 dBFS 相当の電力（ピーク電圧 1.5 V、50 Ω で約 +13.52 dBm）を加え、API の利得を引き、測定経路の総損失を加えます。省略すると相対値のみを記録します。この場合に限り、画面で校正済みの tinySA が別途測った無変調搬送波を基準に選べます。2 回の測定の出力差がそのまま換算誤差になります。
+
+**判定**　利得差の実測値を使った直接校正、または tinySA の搬送波を基準とする換算では、既存の判定基準を適用します。API の利得から推定した電力は参考値です。推定値または相対値だけの場合は、dBc の基準を超えたときに「超過」、それ以外は「判定不可」と表示します。この判定は保証認定への適合を保証するものではありません。
+
+### 検証範囲
+
+- RSP Spectrum Analyser の Windows 版 1.21.1 で利得設定とレベル換算を確認した関数は `sdr_GetBand`、`sdr_SetReferenceLevelGains`、`SDRPlayEventCallbackFunction`、`ConvertTodBm`、`singleBlockSweepThread` です。RSP Spectrum Analyser は API が通知した利得を整数に変換して引き、Trim と入力 Offset を加算します。付属の取得ツールは利得の小数部を保持し、Hann 窓の係数和で振幅を正規化します。両ソフトの測定値が一致するかは、実機で確認していません。
+- 既定は 2.048 MS/s、ゼロ IF、同調オフセット +200 kHz、Hann 窓 32768 点、32 回の電力平均、ビン間隔 62.5 Hz、等価雑音帯域幅（ENBW）約 93.75 Hz です。掃引式の RBW 100 Hz と同じ応答ではありません。必要周波数帯幅を BN とし、搬送波ピークの両側で BN/2 から 2.5 BN までの最大値を採ります。ビン間のピーク損失、受信機の位相雑音・圧縮は未補正です。減衰量を変えて dBc の再現性を確認してください。過負荷通知がなくても歪むことがあります。
+- 取得条件は測定 CSV の `rsp_metadata`、基準は `rsp_reference`、受信データは `[DATA_RSP_OOB]` に保存します。tinySA のベースライン、再掃引、既知信号の除外は RSP1B の測定には適用しません。
+- `node tools/test_rsp_oob.cjs` は両帯域の CSV・判定・成績書を、`python -B tools/test_rsp_oob.py` は合成 IQ と SDK のコールバック型を使い直接校正から再読込までを検証します。後者は上記 SDK と Node.js を使用します。どちらも実機には接続しません。
+
+---
+
 # スプリアス測定支援（tinySA Ultra+ ZS407）v0.8.4
 
 Windows 11 の Edge / Chrome で動くWEBアプリです。インストール不要で、HTMLファイル1つで動きます。

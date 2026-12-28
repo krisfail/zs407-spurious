@@ -1,0 +1,122 @@
+"""Windows x64 SDRplay API 3.15 binding for finite RSP1B captures."""
+from contextlib import ExitStack
+from pathlib import Path
+import re
+from threading import Event
+
+import numpy as np
+from cffi import FFI
+
+
+def load_api():
+    root = Path(r"C:\Program Files\SDRplay\API")
+    ffi = FFI()
+    # Read the installed SDK declarations instead of duplicating native struct layouts.
+    headers = "tuner control rsp1a rsp2 rspDuo rspDx dev rx_channel callback".split()
+    defs = "".join((root / "inc" / f"sdrplay_api_{h}.h").read_text("ascii") for h in headers)
+    main = (root / "inc/sdrplay_api.h").read_text("ascii")
+    if not re.search(r"#define SDRPLAY_API_VERSION\s+\(float\)\(3\.15\)", main):
+        raise RuntimeError("SDRplay API 3.15 headers required")
+    defs += main[:main.index("// API function definitions")]
+    defs += "\n".join(re.findall(r"^\s*_SDRPLAY_DLL_QUALIFIER (.*?;)", main, re.M | re.S))
+    ffi.cdef(re.sub(r"^#.*$", "", defs, flags=re.M).replace("SDRPLAY_MAX_SER_NO_LEN", "64"))
+    return ffi, ffi.dlopen(str(root / "x64/sdrplay_api.dll"))
+
+
+def receive(args):
+    ffi, api = load_api()
+
+    def check(result):
+        if result:
+            raise RuntimeError(ffi.string(api.sdrplay_api_GetErrorString(result)).decode())
+
+    with ExitStack() as cleanup:
+        check(api.sdrplay_api_Open())
+        cleanup.callback(lambda: check(api.sdrplay_api_Close()))
+        version = ffi.new("float *")
+        check(api.sdrplay_api_ApiVersion(version))
+        if abs(version[0] - 3.15) > 0.0001:
+            raise RuntimeError(f"Expected API 3.15, got {version[0]}")
+        devices, count = ffi.new("sdrplay_api_DeviceT[16]"), ffi.new("unsigned int *")
+        check(api.sdrplay_api_LockDeviceApi())
+        try:
+            check(api.sdrplay_api_GetDevices(devices, count, 16))
+            matches = [devices + i for i in range(count[0]) if devices[i].hwVer == 6 and devices[i].valid]
+            if len(matches) != 1:
+                raise RuntimeError(f"Expected one available RSP1B, found {len(matches)}")
+            dev = matches[0]
+            check(api.sdrplay_api_SelectDevice(dev))
+            cleanup.callback(lambda: check(api.sdrplay_api_ReleaseDevice(dev)))
+        finally:
+            check(api.sdrplay_api_UnlockDeviceApi())
+        params = ffi.new("sdrplay_api_DeviceParamsT **")
+        check(api.sdrplay_api_GetDeviceParams(dev.dev, params))
+        hw, rx = params[0].devParams, params[0].rxChannelA
+        hw.fsFreq.fsHz = args.sample_rate
+        tuner = rx.tunerParams
+        tuner.rfFreq.rfHz = args.fc_hz + args.tune_offset_hz
+        tuner.bwType = api.sdrplay_api_BW_1_536
+        tuner.ifType = api.sdrplay_api_IF_Zero
+        tuner.gain.LNAstate = args.rfgr
+        tuner.gain.gRdB = args.ifgr_db
+        rx.ctrlParams.agc.enable = api.sdrplay_api_AGC_DISABLE
+        rx.rsp1aTunerParams.biasTEnable = 0
+
+        skip = int(args.sample_rate * 0.1)
+        samples = np.empty((skip + args.fft_size * args.averages, 2), dtype=np.int16)
+        done = Event()
+        errors = []
+        pos = 0
+        expected = None
+        gains = []
+
+        def fail(reason):
+            errors.append(reason)
+            done.set()
+
+        @ffi.callback("sdrplay_api_StreamCallback_t", onerror=lambda *exc: fail(str(exc[1])))
+        def stream(xi, xq, info, size, reset, ctx):
+            nonlocal pos, expected
+            if done.is_set():
+                return
+            if pos and (reset or info.firstSampleNum != expected):
+                return fail("RSP1B stream reset or missing samples")
+            if pos >= skip and (info.grChanged or info.rfChanged or info.fsChanged):
+                return fail("RSP1B settings changed during capture")
+            expected = (info.firstSampleNum + size) & 0xffffffff
+            n = min(size, len(samples) - pos)
+            for col, src in enumerate((xi, xq)):
+                samples[pos:pos+n, col] = np.frombuffer(ffi.buffer(src, 2*n), dtype=np.int16)
+            pos += n
+            if pos == len(samples):
+                done.set()
+
+        @ffi.callback("sdrplay_api_EventCallback_t", onerror=lambda *exc: fail(str(exc[1])))
+        def event(kind, channel, data, ctx):
+            if kind == api.sdrplay_api_GainChange:
+                gain = data.gainParams.currGain
+                if pos >= skip and gains and gain != gains[-1]:
+                    fail("gain changed during measurement")
+                gains.append(gain)
+            elif kind == api.sdrplay_api_PowerOverloadChange:
+                check(api.sdrplay_api_Update(dev.dev, channel, api.sdrplay_api_Update_Ctrl_OverloadMsgAck, 0))
+                if data.powerOverloadParams.powerOverloadChangeType == api.sdrplay_api_Overload_Detected:
+                    fail("RSP1B overload")
+            elif kind in (api.sdrplay_api_DeviceRemoved, api.sdrplay_api_DeviceFailure):
+                fail("RSP1B removed or failed")
+
+        callbacks = ffi.new("sdrplay_api_CallbackFnsT *", [stream, ffi.NULL, event])
+        check(api.sdrplay_api_Init(dev.dev, callbacks, ffi.NULL))
+        try:
+            if not done.wait(args.timeout_s):
+                raise TimeoutError("RSP1B capture timed out")
+            actual = (hw.fsFreq.fsHz, tuner.rfFreq.rfHz, tuner.gain.LNAstate, tuner.gain.gRdB, rx.ctrlParams.agc.enable)
+            if actual != (args.sample_rate, args.fc_hz + args.tune_offset_hz, args.rfgr, args.ifgr_db, 0):
+                raise RuntimeError(f"RSP1B readback differs from requested settings: {actual}")
+            gain = gains[-1] if gains else tuner.gain.gainVals.curr
+        finally:
+            check(api.sdrplay_api_Uninit(dev.dev))
+        if errors:
+            raise RuntimeError(errors[0])
+        serial = ffi.string(dev.SerNo).decode("ascii")
+        return samples[skip:].astype(np.float32).view(np.complex64).ravel() / 32768, serial, gain
