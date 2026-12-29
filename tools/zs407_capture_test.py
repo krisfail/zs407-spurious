@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 r"""
-ZS407 画面キャプチャの待ち時間テスト（v0.5.7 案の確認用。アプリ spurious_measure.html の画面キャプチャ部分だけを切り出したもの）
+ZS407 画面キャプチャの待ち時間テスト（v0.5.7 案の確認用．アプリ spurious_measure.html の画面キャプチャ部分だけを切り出したもの）
 
 使い方（PowerShell）:
     uv sync --locked
@@ -9,25 +9,25 @@ ZS407 画面キャプチャの待ち時間テスト（v0.5.7 案の確認用。�
     uv run --locked tools/zs407_capture_test.py --port COM12 --band 430 --aioc COM5  ← AIOC の DTR で PTT（D168UV など）
 
     主なオプション:
-        --band 144|430   144: 広帯域 100kHz〜1.5GHz、430: 30MHz〜3GHz（アプリの capture 範囲と同じ）
-        --fc 435.000     搬送波付近キャプチャの中心周波数 [MHz]（既定 144 帯 145.000、430 帯 435.000）
-        --rbw 300        広帯域キャプチャの RBW [kHz]（アプリ v0.5.6 既定 = 1GHz超オプション ON の 300。OFF なら 850）
+        --band 144|430   144: 広帯域 100kHz〜1.5GHz，430: 30MHz〜3GHz（アプリの capture 範囲と同じ）
+        --fc 435.000     搬送波付近キャプチャの中心周波数 [MHz]（既定 144 帯 145.000，430 帯 435.000）
+        --rbw 300        広帯域キャプチャの RBW [kHz]（アプリ v0.5.6 既定 = 1GHz超オプション ON の 300．OFF なら 850）
         --att 25         内蔵アッテネータ [dB]（アプリ既定 25）
         --wide 5,10,15,20,25,30   広帯域で画面設定から何秒後にキャプチャするか
-        --carrier 3,6,10          搬送波付近（fc±1MHz、RBW 10kHz）で何秒後にキャプチャするか
+        --carrier 3,6,10          搬送波付近（fc±1MHz，RBW 10kHz）で何秒後にキャプチャするか
 
 動作:
-    1. version 表示、attenuate / rbw を設定
-    2. PTT ON（手動なら Enter 待ち、--aioc なら DTR=1）
-    3. 広帯域を sweep start/stop + resume で表示し、指定の各秒数でキャプチャ（アプリと同じコマンド）
-    4. fc±1MHz・RBW 10kHz に切り替えて、指定の各秒数でキャプチャ
-    5. PTT OFF（--aioc なら DTR=0。エラー時も必ず OFF）
-    送信時間は既定値で約 45 秒（アプリの送信上限 90 秒以内）。
+    1. version 表示，attenuate / rbw を設定
+    2. PTT ON（手動なら Enter 待ち，--aioc なら DTR=1）
+    3. 広帯域を sweep start/stop + resume で表示し，指定の各秒数でキャプチャ（アプリと同じコマンド）
+    4. fc±1MHz・RBW 10kHz に切り替えて，指定の各秒数でキャプチャ
+    5. PTT OFF（--aioc なら DTR=0．エラー時も必ず OFF）
+    送信時間は既定値で約 45 秒（アプリの送信上限 90 秒以内）．
 
 出力（スクリプトと同じフォルダ）:
-    cap_<日時>_wide_<実経過秒>s.png、cap_<日時>_carrier_<実経過秒>s.png、cap_<日時>_log.txt
-    PNG は RGB565 ビッグエンディアン（実機で確認済み）を変換したもの。Pillow 不要。
-    何秒後の画像から線が最後まで描かれているかを見て、待ち時間を決めます。
+    cap_<日時>_wide_<実経過秒>s.png，cap_<日時>_carrier_<実経過秒>s.png，cap_<日時>_log.txt
+    PNG は RGB565 ビッグエンディアン（実機で確認済み）を変換したもの．Pillow 不要．
+    何秒後の画像から線が最後まで描かれているかを見て，待ち時間を決めます．
 """
 import argparse
 import datetime
@@ -69,7 +69,7 @@ class TinySA:
         self.s.close()
 
     def cmd_bytes(self, cmd, timeout=10.0, min_payload=0):
-        """cmd を送り、プロンプトまで受信。エコー行とプロンプトを除いたバイト列と所要秒を返す（zs407_check.py と同じ処理）"""
+        """cmd を送り，プロンプトまで受信．エコー行とプロンプトを除いたバイト列と所要秒を返す（zs407_check.py と同じ処理）"""
         self.s.reset_input_buffer()
         t0 = time.perf_counter()
         self.s.write((cmd + "\r").encode("ascii"))
@@ -147,7 +147,7 @@ def parse_secs(s):
 
 
 def capture_series(sa, label, secs, here, stamp):
-    """画面設定直後を 0 秒として、指定秒数ごとにキャプチャ。実際の経過秒をファイル名に入れる"""
+    """画面設定直後を 0 秒として，指定秒数ごとにキャプチャ．実際の経過秒をファイル名に入れる"""
     t0 = time.perf_counter()
     for target in secs:
         wait = target - (time.perf_counter() - t0)
@@ -174,7 +174,7 @@ class Ptt:
             out("PTT ON（AIOC DTR=1）")
             time.sleep(1.0)
         else:
-            input("無線機の PTT を押して送信を始めてから Enter を押してください（以後、終了の表示まで押し続ける）: ")
+            input("無線機の PTT を押して送信を始めてから Enter を押してください（以後，終了の表示まで押し続ける）: ")
             out("PTT ON（手動）")
 
     def off(self):
@@ -210,7 +210,7 @@ def main():
             vid = f"{p.vid:04X}" if p.vid is not None else "----"
             pid = f"{p.pid:04X}" if p.pid is not None else "----"
             print(f"  {p.device:8s} VID={vid} PID={pid} {p.description}")
-        print("tinySA のポートを --port で指定してください（VID=0483 PID=5740 または VID=1781 PID=0A44。AIOC は VID=1209）")
+        print("tinySA のポートを --port で指定してください（VID=0483 PID=5740 または VID=1781 PID=0A44．AIOC は VID=1209）")
         return
     if not 0 <= args.att <= 30:
         print("--att は 0〜30 で指定してください")
@@ -245,7 +245,7 @@ def main():
         sa.set_sweep(*wide_range)
         capture_series(sa, "wide", wide_secs, here, stamp)
 
-        out("搬送波付近の画面に切り替え（rbw 10、fc±1MHz）")
+        out("搬送波付近の画面に切り替え（rbw 10，fc±1MHz）")
         sa.text("rbw 10")
         sa.set_sweep(fc - 1e6, fc + 1e6)
         capture_series(sa, "carrier", car_secs, here, stamp)

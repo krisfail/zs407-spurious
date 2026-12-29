@@ -1,4 +1,4 @@
-"""Windows x64 SDRplay API 3.15 binding for RSP1B captures."""
+"""Windows x64 SDRplay API 3.15 binding for RSP captures."""
 from contextlib import ExitStack
 from pathlib import Path
 import re
@@ -7,6 +7,9 @@ from queue import Empty, Queue
 
 import numpy as np
 from cffi import FFI
+
+
+MODELS = {"RSP1": 1, "RSP1A": 255, "RSP1B": 6, "RSP2": 2, "RSPduo": 3, "RSPdx": 4, "RSPdx-R2": 7}
 
 
 def load_api():
@@ -25,6 +28,10 @@ def load_api():
 
 
 def receive(args, monitor=None):
+    model = getattr(args, "device", "RSP1B")
+    if model == "RTL-SDR":
+        import rtl_receiver
+        return rtl_receiver.receive(args, monitor)
     ffi, api = load_api()
 
     def check(result):
@@ -42,10 +49,13 @@ def receive(args, monitor=None):
         check(api.sdrplay_api_LockDeviceApi())
         try:
             check(api.sdrplay_api_GetDevices(devices, count, 16))
-            matches = [devices + i for i in range(count[0]) if devices[i].hwVer == 6 and devices[i].valid]
+            matches = [devices + i for i in range(count[0]) if devices[i].hwVer == MODELS[model] and devices[i].valid]
             if len(matches) != 1:
-                raise RuntimeError(f"Expected one available RSP1B, found {len(matches)}")
+                raise RuntimeError(f"Expected one available {model}, found {len(matches)}")
             dev = matches[0]
+            if model == "RSPduo":
+                dev.tuner = api.sdrplay_api_Tuner_A
+                dev.rspDuoMode = api.sdrplay_api_RspDuoMode_Single_Tuner
             check(api.sdrplay_api_SelectDevice(dev))
             cleanup.callback(lambda: check(api.sdrplay_api_ReleaseDevice(dev)))
         finally:
@@ -61,7 +71,14 @@ def receive(args, monitor=None):
         tuner.gain.LNAstate = args.rfgr
         tuner.gain.gRdB = args.ifgr_db
         rx.ctrlParams.agc.enable = api.sdrplay_api_AGC_DISABLE
-        rx.rsp1aTunerParams.biasTEnable = 0
+        if model in ("RSP1A", "RSP1B"):
+            rx.rsp1aTunerParams.biasTEnable = 0
+        elif model == "RSP2":
+            rx.rsp2TunerParams.biasTEnable = 0
+        elif model == "RSPduo":
+            rx.rspDuoTunerParams.biasTEnable = 0
+        elif model.startswith("RSPdx"):
+            hw.rspDxParams.biasTEnable = 0
 
         skip = int(args.sample_rate * 0.1)
         samples = np.empty((skip + args.fft_size * args.averages, 2), dtype=np.int16)
@@ -82,9 +99,9 @@ def receive(args, monitor=None):
             if done.is_set():
                 return
             if pos and (reset or info.firstSampleNum != expected):
-                return fail("RSP1B stream reset or missing samples")
+                return fail("RSP stream reset or missing samples")
             if pos >= skip and (info.grChanged or info.rfChanged or info.fsChanged):
-                return fail("RSP1B settings changed during capture")
+                return fail("RSP settings changed during capture")
             expected = (info.firstSampleNum + size) & 0xffffffff
             offset = 0
             while offset < size:
@@ -112,18 +129,18 @@ def receive(args, monitor=None):
             elif kind == api.sdrplay_api_PowerOverloadChange:
                 check(api.sdrplay_api_Update(dev.dev, channel, api.sdrplay_api_Update_Ctrl_OverloadMsgAck, 0))
                 if data.powerOverloadParams.powerOverloadChangeType == api.sdrplay_api_Overload_Detected:
-                    fail("RSP1B overload")
+                    fail("RSP overload")
             elif kind in (api.sdrplay_api_DeviceRemoved, api.sdrplay_api_DeviceFailure):
-                fail("RSP1B removed or failed")
+                fail("RSP removed or failed")
 
         callbacks = ffi.new("sdrplay_api_CallbackFnsT *", [stream, ffi.NULL, event])
         check(api.sdrplay_api_Init(dev.dev, callbacks, ffi.NULL))
         try:
             if monitor is None and not done.wait(args.timeout_s):
-                raise TimeoutError("RSP1B capture timed out")
+                raise TimeoutError("RSP capture timed out")
             actual = (hw.fsFreq.fsHz, tuner.rfFreq.rfHz, tuner.gain.LNAstate, tuner.gain.gRdB, rx.ctrlParams.agc.enable)
             if actual != (args.sample_rate, args.fc_hz + args.tune_offset_hz, args.rfgr, args.ifgr_db, 0):
-                raise RuntimeError(f"RSP1B readback differs from requested settings: {actual}")
+                raise RuntimeError(f"RSP readback differs from requested settings: {actual}")
             if monitor is not None:
                 while not done.is_set():
                     try:
@@ -131,7 +148,7 @@ def receive(args, monitor=None):
                     except Empty:
                         if errors:
                             break
-                        raise TimeoutError("RSP1B stream timed out") from None
+                        raise TimeoutError("RSP stream timed out") from None
                     if not done.is_set() and monitor(block.astype(np.float32).view(np.complex64).ravel() / 32768) is False:
                         break
             gain = gains[-1] if gains else tuner.gain.gainVals.curr

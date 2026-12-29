@@ -9,24 +9,24 @@ ZS407 画面写真テスト（fc を画面の点に乗せる + waitscan + marker
     uv run --locked tools/zs407_screen_test.py --port COM12 --band 430 --aioc COM5  ← AIOC の DTR で PTT（D168UV など）
 
     主なオプション:
-        --band 144|430   144: 広帯域 100kHz〜1.5GHz、430: 30MHz〜3GHz（アプリの capture 範囲）を基準に、fc が点に乗るよう少し広げる
-        --fc 435.000     搬送波周波数 [MHz]（既定 144 帯 145.000、430 帯 435.000）
+        --band 144|430   144: 広帯域 100kHz〜1.5GHz，430: 30MHz〜3GHz（アプリの capture 範囲）を基準に，fc が点に乗るよう少し広げる
+        --fc 435.000     搬送波周波数 [MHz]（既定 144 帯 145.000，430 帯 435.000）
         --rbw 300        広帯域の RBW [kHz]（アプリ v0.5.6 既定 = 1GHz超オプション ON の 300）
         --att 25         内蔵アッテネータ [dB]（アプリ既定 25）
-        --limit -60      参考表示用の基準 [dBc]（判定はしない。画面データで基準を超える点を一覧表示するだけ）
+        --limit -60      参考表示用の基準 [dBc]（判定はしない．画面データで基準を超える点を一覧表示するだけ）
 
-各画面（広帯域、搬送波付近 fc±約1MHz・RBW 10kHz）で行うこと（tinySA FW v1.4-354 のソースで確認したコマンド）:
+各画面（広帯域，搬送波付近 fc±約1MHz・RBW 10kHz）で行うこと（tinySA FW v1.4-354 のソースで確認したコマンド）:
     rbw → sweep 開始 終了 450 → waitscan 1（1回最後まで掃引して停止）→ marker 1 peak（最大値にマーカー）
     → 0.5 秒待つ → capture（PNG）→ data 2 と frequencies（画面と同じ掃引のデータを CSV に）
-    最後に resume で連続掃引に戻す。
-    PTT ON の後、まず fc±100kHz を scan して搬送波を確認し（3 回まで）、見えなければ中止する（--min-carrier、既定 -40dBm）。
-    広帯域の前に、同じ RBW で fc±5MHz の画面（diag）も撮る（広帯域で搬送波が見えない原因の切り分け用）。
-    各画面のデータ（frequencies / data 2）は capture より先に読む。
-    capture のデータ長が合わないときは同じ画面を 1 回取り直し、生データを scr_<日時>_<画面>_capture_tryN.bin に保存する。
+    最後に resume で連続掃引に戻す．
+    PTT ON の後，まず fc±100kHz を scan して搬送波を確認し（3 回まで），見えなければ中止する（--min-carrier，既定 -40dBm）．
+    広帯域の前に，同じ RBW で fc±5MHz の画面（diag）も撮る（広帯域で搬送波が見えない原因の切り分け用）．
+    各画面のデータ（frequencies / data 2）は capture より先に読む．
+    capture のデータ長が合わないときは同じ画面を 1 回取り直し，生データを scr_<日時>_<画面>_capture_tryN.bin に保存する．
 
 出力（スクリプトと同じフォルダ）:
-    scr_<日時>_wide.png / scr_<日時>_wide.csv、scr_<日時>_carrier.png / scr_<日時>_carrier.csv、scr_<日時>_log.txt
-    CSV は「周波数Hz, 画面データdBm（tinySA 入力端の値、外部ATT補正なし）」。
+    scr_<日時>_wide.png / scr_<日時>_wide.csv，scr_<日時>_carrier.png / scr_<日時>_carrier.csv，scr_<日時>_log.txt
+    CSV は「周波数Hz, 画面データdBm（tinySA 入力端の値，外部ATT補正なし）」．
 """
 import argparse
 import datetime
@@ -69,7 +69,7 @@ class TinySA:
         self.s.close()
 
     def cmd_bytes(self, cmd, timeout=10.0, min_payload=0):
-        """cmd を送り、プロンプトまで受信。エコー行とプロンプトを除いたバイト列と所要秒を返す（zs407_check.py と同じ処理）"""
+        """cmd を送り，プロンプトまで受信．エコー行とプロンプトを除いたバイト列と所要秒を返す（zs407_check.py と同じ処理）"""
         self.s.reset_input_buffer()
         t0 = time.perf_counter()
         self.s.write((cmd + "\r").encode("ascii"))
@@ -100,7 +100,7 @@ class TinySA:
         return b.decode("ascii", "replace").strip(), dt
 
     def capture_raw(self, timeout=30.0, idle=2.0):
-        """capture を送り、プロンプトで終わった時点か、受信が idle 秒途切れた時点で打ち切る。
+        """capture を送り，プロンプトで終わった時点か，受信が idle 秒途切れた時点で打ち切る．
         戻り値：(エコー行とプロンプトを除いたバイト列, 所要秒, プロンプトで終わったか)"""
         self.s.reset_input_buffer()
         t0 = time.perf_counter()
@@ -130,13 +130,13 @@ class TinySA:
         return data[start:end], dt, ended
 
     def capture(self, debug_path=None, tries=2):
-        """画面は waitscan 後で停止しているため、不足時は同じ画面をもう一度取り直す"""
+        """画面は waitscan 後で停止しているため，不足時は同じ画面をもう一度取り直す"""
         need = W * H * 2
         for n in range(1, tries + 1):
             b, dt, ended = self.capture_raw()
             if len(b) == need:
                 return b, dt
-            out(f"  capture {n}回目: 受信 {len(b)}B / 期待 {need}B（差 {len(b) - need}B、プロンプト{'あり' if ended else 'なし'}、{dt:.1f}s）")
+            out(f"  capture {n}回目: 受信 {len(b)}B / 期待 {need}B（差 {len(b) - need}B，プロンプト{'あり' if ended else 'なし'}，{dt:.1f}s）")
             if debug_path:
                 with open(f"{debug_path}_try{n}.bin", "wb") as f:
                     f.write(b)
@@ -170,10 +170,10 @@ def save_png(path, rgb565_be):
 
 
 def wide_grid(fc, s0, e0, n=POINTS):
-    """fc がちょうど点に乗る開始・終了を求める。間隔は整数Hz（FW の set_frequencies は span/(n-1) の余りを配分するため、
-    span が (n-1) の倍数なら誤差なし）。終了は e0 以上（少し広がる）。開始は s0 付近"""
+    """fc がちょうど点に乗る開始・終了を求める．間隔は整数Hz（FW の set_frequencies は span/(n-1) の余りを配分するため，
+    span が (n-1) の倍数なら誤差なし）．終了は e0 以上（少し広がる）．開始は s0 付近"""
     st0 = (e0 - s0) / (n - 1)
-    k = max(1, int((fc - s0) // st0))    # 切り捨て：間隔が st0 以上になり、終了が e0 以上になる
+    k = max(1, int((fc - s0) // st0))    # 切り捨て：間隔が st0 以上になり，終了が e0 以上になる
     step = int((fc - s0) // k)
     while (fc - k * step) + (n - 1) * step < e0:   # 整数化で終了が e0 に届かない場合だけ 1Hz ずつ広げる
         step += 1
@@ -203,7 +203,7 @@ def parse_lines_float(txt):
 
 
 def carrier_present(sa, fc, min_dbm):
-    """送信確認：fc±100kHz を RBW 10kHz・41 点で scan し、最大値が min_dbm 以上か（アプリ v0.5.1 の搬送波確認と同じ範囲・RBW）"""
+    """送信確認：fc±100kHz を RBW 10kHz・41 点で scan し，最大値が min_dbm 以上か（アプリ v0.5.1 の搬送波確認と同じ範囲・RBW）"""
     sa.text("rbw 10")
     t, dt = sa.text(f"scan {int(fc - 100e3)} {int(fc + 100e3)} 41 3", 60)
     best = None
@@ -219,12 +219,12 @@ def carrier_present(sa, fc, min_dbm):
     if best is None:
         out(f"  送信確認：scan の応答を読めません（{dt:.1f}s）")
         return False
-    out(f"  送信確認：最大 {best[1]:.2f} dBm @ {best[0] / 1e6:.6f} MHz（基準 {min_dbm:g} dBm 以上、{dt:.1f}s）")
+    out(f"  送信確認：最大 {best[1]:.2f} dBm @ {best[0] / 1e6:.6f} MHz（基準 {min_dbm:g} dBm 以上，{dt:.1f}s）")
     return best[1] >= min_dbm
 
 
 def shot(sa, label, rbw_khz, start, stop, step, k, fc, here, stamp, limit_dbc, excl_pts):
-    out(f"[{label}] rbw {rbw_khz:g}kHz 開始 {start} Hz 終了 {stop} Hz 間隔 {step} Hz（fc は {k} 番目の点、0 始まり）")
+    out(f"[{label}] rbw {rbw_khz:g}kHz 開始 {start} Hz 終了 {stop} Hz 間隔 {step} Hz（fc は {k} 番目の点，0 始まり）")
     sa.text(f"rbw {rbw_khz:g}")
     sa.text(f"sweep {start} {stop} {POINTS}")
     r, _ = sa.text("sweep")
@@ -234,7 +234,7 @@ def shot(sa, label, rbw_khz, start, stop, step, k, fc, here, stamp, limit_dbc, e
     r, _ = sa.text("status")
     out(f"  status: {r!r}（Paused なら掃引停止中）")
 
-    # 画面と同じ掃引のデータ（capture より先に読む。capture が失敗してもデータは残す）
+    # 画面と同じ掃引のデータ（capture より先に読む．capture が失敗してもデータは残す）
     ftxt, _ = sa.text("frequencies", 10)
     dtxt, _ = sa.text("data 2", 10)
     freqs = parse_lines_float(ftxt)
@@ -247,7 +247,7 @@ def shot(sa, label, rbw_khz, start, stop, step, k, fc, here, stamp, limit_dbc, e
             f.write(f"{int(freqs[i])},{vals[i]:.2f}\r\n")
     out(f"  画面データ保存 → {csv}")
     if len(freqs) == len(vals) == POINTS:
-        out(f"  点 {k} の周波数 {int(freqs[k])} Hz（fc {int(fc)} Hz、差 {int(freqs[k]) - int(fc)} Hz）")
+        out(f"  点 {k} の周波数 {int(freqs[k])} Hz（fc {int(fc)} Hz，差 {int(freqs[k]) - int(fc)} Hz）")
         near = ", ".join(f"{i}:{freqs[i] / 1e6:.6f}MHz {vals[i]:.1f}dBm" for i in range(max(0, k - 3), min(POINTS, k + 4)))
         out(f"  点 {k}±3 の値: {near}")
         i_max = max(range(POINTS), key=lambda i: vals[i])
@@ -291,7 +291,7 @@ class Ptt:
             out("PTT ON（AIOC DTR=1）")
             time.sleep(1.0)
         else:
-            input("無線機の PTT を押して送信を始めてから Enter を押してください（以後、終了の表示まで押し続ける）: ")
+            input("無線機の PTT を押して送信を始めてから Enter を押してください（以後，終了の表示まで押し続ける）: ")
             out("PTT ON（手動）")
 
     def off(self):
@@ -327,7 +327,7 @@ def main():
             vid = f"{p.vid:04X}" if p.vid is not None else "----"
             pid = f"{p.pid:04X}" if p.pid is not None else "----"
             print(f"  {p.device:8s} VID={vid} PID={pid} {p.description}")
-        print("tinySA のポートを --port で指定してください（VID=0483 PID=5740 または VID=1781 PID=0A44。AIOC は VID=1209）")
+        print("tinySA のポートを --port で指定してください（VID=0483 PID=5740 または VID=1781 PID=0A44．AIOC は VID=1209）")
         return
     if not 0 <= args.att <= 30:
         print("--att は 0〜30 で指定してください")
@@ -362,7 +362,7 @@ def main():
                 break
             time.sleep(1.0)
         if not ok:
-            # 搬送波がどこにも出ていないのか、周波数がずれているのかを見る（RBW 100kHz、fc±15MHz、301 点）
+            # 搬送波がどこにも出ていないのか，周波数がずれているのかを見る（RBW 100kHz，fc±15MHz，301 点）
             sa.text("rbw 100")
             t, dt = sa.text(f"scan {int(fc - 15e6)} {int(fc + 15e6)} 301 3", 60)
             rows = []
@@ -375,9 +375,9 @@ def main():
                         pass
             if rows:
                 top = sorted(rows, key=lambda r: -r[1])[:3]
-                out("  周辺の探索（fc±15MHz、RBW 100kHz）上位: " + ", ".join(f"{f_ / 1e6:.3f}MHz {v:.1f}dBm" for f_, v in top))
-            raise RuntimeError("搬送波が見えません。送信されていない（PTT が入っていない、周波数が違う、ケーブル）可能性があるため中止します")
-        # 診断用：広帯域と同じ RBW で fc±5MHz（間隔 約22kHz）。広帯域で搬送波が見えないときに、画面掃引で搬送波がどこに出るかを見る
+                out("  周辺の探索（fc±15MHz，RBW 100kHz）上位: " + ", ".join(f"{f_ / 1e6:.3f}MHz {v:.1f}dBm" for f_, v in top))
+            raise RuntimeError("搬送波が見えません．送信されていない（PTT が入っていない，周波数が違う，ケーブル）可能性があるため中止します")
+        # 診断用：広帯域と同じ RBW で fc±5MHz（間隔 約22kHz）．広帯域で搬送波が見えないときに，画面掃引で搬送波がどこに出るかを見る
         shot(sa, "diag", args.rbw, *near_grid(fc, 5e6), fc, here, stamp, args.limit, 20)
         shot(sa, "wide", args.rbw, *wg, fc, here, stamp, args.limit, 2)
         shot(sa, "carrier", 10, *ng, fc, here, stamp, args.limit, 20)

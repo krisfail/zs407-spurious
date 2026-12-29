@@ -9,13 +9,13 @@ tinySA Ultra+ (ZS407) 実機確認スクリプト（入力には何もつなが�
 
 確認内容:
     1. version / info の応答（機種判別用の文字列）
-    2. rbw 1 / 10 / 100 / 850、attenuate auto がエラーにならないか
+    2. rbw 1 / 10 / 100 / 850，attenuate auto がエラーにならないか
     3. scan 144000000 146000000 11 3 の出力形式（1行1点「周波数 値」か）
-    4. scan 450 点の所要時間（RBW 1 / 10 / 100 / 850kHz）と、測定全体の推定時間
-    5. capture のバイト数（480x320x2 = 307200 か）。生データを保存し、Pillow があれば PNG も保存
+    4. scan 450 点の所要時間（RBW 1 / 10 / 100 / 850kHz）と，測定全体の推定時間
+    5. capture のバイト数（480x320x2 = 307200 か）．生データを保存し，Pillow があれば PNG も保存
 
-結果はコンソールに表示し、同じ内容を zs407_check_<日時>.txt に保存する（スクリプトと同じフォルダ）。
-アプリ（spurious_measure.html）と同じ点数・RBW 区分で推定する（v0.2.0 の PRESETS と同じ値）。
+結果はコンソールに表示し，同じ内容を zs407_check_<日時>.txt に保存する（スクリプトと同じフォルダ）．
+アプリ（spurious_measure.html）と同じ点数・RBW 区分で推定する（v0.2.0 の PRESETS と同じ値）．
 """
 import argparse
 import datetime
@@ -54,7 +54,7 @@ class TinySA:
         self.s.close()
 
     def cmd_bytes(self, cmd, timeout=10.0, min_payload=0):
-        """cmd を送り、プロンプトまで受信。エコー行とプロンプトを除いたバイト列と所要秒を返す"""
+        """cmd を送り，プロンプトまで受信．エコー行とプロンプトを除いたバイト列と所要秒を返す"""
         self.s.reset_input_buffer()
         t0 = time.perf_counter()
         self.s.write((cmd + "\r").encode("ascii"))
@@ -130,7 +130,7 @@ def main():
             vid = f"{p.vid:04X}" if p.vid is not None else "----"
             pid = f"{p.pid:04X}" if p.pid is not None else "----"
             print(f"  {p.device:8s} VID={vid} PID={pid} {p.description}")
-        print("ZS407 のポートを --port で指定してください（tinySA は VID=0483 PID=5740、FW v1.4-354 の ZS405 は VID=1781 PID=0A44、AIOC は VID=1209）")
+        print("ZS407 のポートを --port で指定してください（tinySA は VID=0483 PID=5740，FW v1.4-354 の ZS405 は VID=1781 PID=0A44，AIOC は VID=1209）")
         return
 
     here = os.path.dirname(os.path.abspath(__file__))
@@ -186,7 +186,7 @@ def main():
             for ln in bad[:5]:
                 out("      " + repr(ln))
 
-        out("\n=== 推定（アプリ v0.2.0 の区分、キャプチャ除く）===")
+        out("\n=== 推定（アプリ v0.2.0 の区分，キャプチャ除く）===")
         for band, plan in PLAN.items():
             total = 0.0
             for name, rbw, pts, _ in plan:
@@ -220,7 +220,7 @@ def main():
                     pth = os.path.join(here, f"zs407_capture_{stamp}_{order}.png")
                     img.save(pth)
                     out(f"PNG 保存（{order}）: {pth}")
-                out("BE / LE のうち、色が正しい方を教えてください")
+                out("BE / LE のうち，色が正しい方を教えてください")
             except ImportError:
                 out("Pillow がないため PNG は作りません（uv sync --locked で作れます）")
     except Exception as e:

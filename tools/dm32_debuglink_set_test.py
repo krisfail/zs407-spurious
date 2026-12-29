@@ -1,28 +1,28 @@
 # -*- coding: utf-8 -*-
 """
-RadioFoundry 版 DM32 デバッグリンク 設定テスト（AIOC 経由、送信しない）
+RadioFoundry 版 DM32 デバッグリンク 設定テスト（AIOC 経由，送信しない）
 
-周波数・FM・出力を PC から設定し、GET_VIEW で読み戻して確認する。PTT は使わない。
+周波数・FM・出力を PC から設定し，GET_VIEW で読み戻して確認する．PTT は使わない．
 
 使い方（Windows）:
     uv run --locked tools/dm32_debuglink_set_test.py --port COM5 --freq 145.000
     uv run --locked tools/dm32_debuglink_set_test.py --port COM5 --freq 435.000
     オプション:
-      --power max      最大出力（既定）。--power 0〜(段数-1) で段を指定
-      --bw keep        バンド幅を変えない（既定）。narrow=12.5kHz / wide=25kHz
+      --power max      最大出力（既定）．--power 0〜(段数-1) で段を指定
+      --bw keep        バンド幅を変えない（既定）．narrow=12.5kHz / wide=25kHz
 
 手順（debuglink.md 3.8 RADIO の op 番号）:
     1. GET_VIEW core で状態確認（state=idle でなければ中止）
     2. VFO でなければ op4（VFO on）
-    3. op5（VFO 周波数、simplex）
-    4. op31（mode 0 = FM、色コード・タイムスロットは変更なし）
-    5. （--bw 指定時）op9（0 = 12.5kHz、1 = 25kHz）
+    3. op5（VFO 周波数，simplex）
+    4. op31（mode 0 = FM，色コード・タイムスロットは変更なし）
+    5. （--bw 指定時）op9（0 = 12.5kHz，1 = 25kHz）
     6. op7（出力を 1 段ずつ上げ下げ）で目標の段へ
-    7. GET_VIEW core / channel で読み戻し、結果を表示
+    7. GET_VIEW core / channel で読み戻し，結果を表示
 
-注意: 無線機の VFO の周波数・モード・出力が変わる（RadioFoundry の VFO 設定として保存される）。
-      AIOC は DTR=1 で PTT ON になるため、開く前に DTR=0 / RTS=0 を設定する。
-      念のため無線機はダミーロード（または ATT 経由の測定器）につないでおくこと。
+注意: 無線機の VFO の周波数・モード・出力が変わる（RadioFoundry の VFO 設定として保存される）．
+      AIOC は DTR=1 で PTT ON になるため，開く前に DTR=0 / RTS=0 を設定する．
+      念のため無線機はダミーロード（または ATT 経由の測定器）につないでおくこと．
 """
 import argparse
 import struct
@@ -70,7 +70,7 @@ class Link:
         s.parity = serial.PARITY_NONE
         s.stopbits = serial.STOPBITS_ONE
         s.timeout = 0.05
-        s.dtr = False   # AIOC: DTR=1 で PTT ON。開く前に 0 にする
+        s.dtr = False   # AIOC: DTR=1 で PTT ON．開く前に 0 にする
         s.rts = False
         s.open()
         self.s = s
@@ -84,7 +84,7 @@ class Link:
         self.s.close()
 
     def request(self, cmd: int, payload: bytes = b"", timeout: float = 1.5, busy_retry: int = 20):
-        """status と残りのペイロードを返す。busy(3) は 50ms 待って再送"""
+        """status と残りのペイロードを返す．busy(3) は 50ms 待って再送"""
         for _ in range(busy_retry + 1):
             self.seq = (self.seq + 1) & 0xFF
             frame = build_frame(cmd, self.seq, payload)
@@ -138,7 +138,7 @@ class Link:
         print(f"  RADIO op{op} {label}: status={st} ({STATUS.get(st, '?')})")
         if st != 0:
             raise RuntimeError(f"RADIO op{op} {label} が受け付けられませんでした")
-        time.sleep(0.1)   # 要求は 20ms に 1 回まで。反映待ちを含め 100ms 空ける
+        time.sleep(0.1)   # 要求は 20ms に 1 回まで．反映待ちを含め 100ms 空ける
 
 
 def main():

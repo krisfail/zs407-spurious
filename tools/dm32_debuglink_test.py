@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-RadioFoundry 版 DM32 デバッグリンク 疎通テスト（AIOC 経由、読み取りのみ・送信しない）
+RadioFoundry 版 DM32 デバッグリンク 疎通テスト（AIOC 経由，読み取りのみ・送信しない）
 
 使い方（Windows）:
     uv sync --locked
@@ -10,14 +10,14 @@ RadioFoundry 版 DM32 デバッグリンク 疎通テスト（AIOC 経由、読�
     1. PING     (0x01) 送ったバイト列がそのまま返るか
     2. VERSION  (0x02) ファームウェア情報（board= など）
     3. GET_VIEW (0x09) section 0 (core) / 1 (channel) / 28 (board) の状態
-    無線機の設定変更・PTT・送信は一切行わない。
+    無線機の設定変更・PTT・送信は一切行わない．
 
-根拠: RadioFoundry docs/spec/debuglink.md 2章（フレーム形式・CRC）、3章（コマンド表）
+根拠: RadioFoundry docs/spec/debuglink.md 2章（フレーム形式・CRC），3章（コマンド表）
       docs/spec/hardware-dm32.md 3.1（K1 端子 UART0 115200 8N1）
 
-注意: AIOC は DTR=1（かつ RTS=0）で PTT ON になる。本スクリプトはポートを開く前に
-      DTR=0 / RTS=0 を設定する。念のため無線機の出力はダミーロード（または ATT 経由の
-      測定器）につないだ状態で実行すること。
+注意: AIOC は DTR=1（かつ RTS=0）で PTT ON になる．本スクリプトはポートを開く前に
+      DTR=0 / RTS=0 を設定する．念のため無線機の出力はダミーロード（または ATT 経由の
+      測定器）につないだ状態で実行すること．
 """
 import argparse
 import struct
@@ -59,7 +59,7 @@ def hexs(b: bytes, limit: int = 64) -> str:
 
 
 def read_reply(ser, seq: int, timeout: float = 1.5):
-    """A5 5A を探して 1 フレーム読む。戻り値: (cmd, seq, payload, raw) または (None, None, None, raw)"""
+    """A5 5A を探して 1 フレーム読む．戻り値: (cmd, seq, payload, raw) または (None, None, None, raw)"""
     buf = b""
     t_end = time.time() + timeout
     while time.time() < t_end:
@@ -117,7 +117,7 @@ def main():
     ser.parity = serial.PARITY_NONE
     ser.stopbits = serial.STOPBITS_ONE
     ser.timeout = 0.05
-    ser.dtr = False   # AIOC: DTR=1 で PTT ON。開く前に 0 にする
+    ser.dtr = False   # AIOC: DTR=1 で PTT ON．開く前に 0 にする
     ser.rts = False
     ser.open()
     print(f"{args.port} {args.baud} 8N1 を開きました（DTR={ser.dtr} RTS={ser.rts}）")

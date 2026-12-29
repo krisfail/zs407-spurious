@@ -9,7 +9,7 @@ function load(page, names) {
 const app = load('spurious_measure.html', 'parseRsp,effectivePreset,screenPlan,analyze,buildCsv,reportRow');
 const report = load('spurious_report.html', 'buildFromCsv,reportRow,paperCells,paperOriginals');
 
-async function run(band, fc) {
+async function run(band, fc, model='RSP1B') {
   const opts = { screen:true, rsp:true, oobBands:[band] };
   const p = app.effectivePreset(band, opts, fc);
   assert(!app.screenPlan(p,fc).some(s => s.kind === 'oob'));
@@ -22,7 +22,8 @@ async function run(band, fc) {
     const d = i===0 ? 0 : i===-400 ? -65 : i===100 ? -30 : -90;
     lines.push([fc+125+i*62.5,d-10,d].join(','));
   }
-  const csv=lines.join('\n');
+  const source = model === 'RTL-SDR' ? 'librtlsdr RTL-SDR,tuner_gain_db=0' : 'SDRplay API 3.15 ' + model;
+  const csv=lines.join('\n').replace('SDRplay API 3.15 RSP1B', source);
   const parse = t => app.parseRsp(t,fc,p.bnHz);
   assert.throws(()=>parse(lines.slice(0,-600).join('\n')));
   assert.throws(()=>parse(lines.filter((_,i)=>i!==900).join('\n')));
@@ -48,7 +49,7 @@ async function run(band, fc) {
     assert.equal(row.oobDbc,'-65.0');
     assert.equal(row.oobDbm,transfer?'-28.0':'');
     assert.equal(row.oobJ,app.reportRow(m,a).oobJ);
-    assert(row.note.includes('RSP1B 2026-12-28'));
+    assert(row.note.includes(model + ' 2026-12-28'));
     assert(back.m.mod.on);
     assert.equal(back.m.mod.source,m.mod.source);
     assert(row.mod.includes(transfer?'G.227':'1 kHz'));
@@ -68,7 +69,7 @@ async function run(band, fc) {
   rsp.transfer=false;
   assert.equal(app.analyze(m).oobOk,null);
 }
-Promise.all([run('144MHz',145e6),run('430MHz',433e6)]).then(()=>console.log('RSP1B CSV and report checks passed'));
+Promise.all([run('144MHz',145e6),run('430MHz',433e6),run('144MHz',145e6,'RTL-SDR'),run('430MHz',433e6,'RSPduo')]).then(()=>console.log('SDR CSV and report checks passed'));
 if (process.argv[2]) {
   const capture = app.parseRsp(fs.readFileSync(process.argv[2], 'utf8'),145e6,40000);
   assert.equal(capture.ref,145e6);

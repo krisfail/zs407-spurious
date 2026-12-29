@@ -58,8 +58,13 @@ async function checkAdjustment() {
 checkAdjustment().then(() => console.log('Live tone adjustment checks passed'));
 
 async function checkAutomatic(source, fault) {
-  const ui = Object.fromEntries(Object.entries({devBand:'144', inFc144:145, maxDev:5000, devCap:.2,
-    modSource:source, inModSink:'audio', inModGain:.15, btnAutoDev:'', devStatus:''}).map(([k,value])=>[k,{value}]));
+  const ui = Object.fromEntries(Object.entries({rxModel:'RSP1B',rspManual:'',rspRef:-30,devBand:'144', inFc144:145, maxDev:5000, devCap:.2,
+    modSource:source, inModSink:'audio', inModGain:.15, btnAutoDev:'', btnMonitor:'', devStatus:''}).map(([k,value])=>[k,{value, checkValidity:()=>true}]));
+  const monitor = fault === 'monitor';
+  if (monitor) {
+    ui.rxModel.value = 'RTL-SDR';
+    ui.rtlGain = {value:'9.9',checkValidity:()=>true};
+  }
   let now = 10000, gain, saved = false, stopped = false;
   const tone = {
     async start(kind, volume) { assert.equal(kind, 'sine'); gain = volume; },
@@ -70,6 +75,13 @@ async function checkAutomatic(source, fault) {
     now += 100;
     assert(now < 16000);
     const frame = {at:now, dev:gain*100000, offset:123};
+    if (monitor) {
+      frame.dev = 3500;
+      if (now === 10200) {
+        assert.match(ui.devStatus.textContent, /最大偏移の 70.0 %/);
+        tone.cancelAuto();
+      }
+    }
     if (fault === 'overload') frame.error = '入力過大';
     if (!fault && now === 10100) frame.reason = '信号待ち';
     if (!fault && now === 10200) assert.match(ui.devStatus.textContent, /手動送信/);
@@ -81,21 +93,27 @@ async function checkAutomatic(source, fault) {
   };
   const fetch = async (_,opts) => {
     assert.equal(opts.headers['X-Frequency-Hz'],'145000000');
+    if (monitor) assert.deepEqual(JSON.parse(opts.headers['X-Receiver']), {device:'RTL-SDR',rtl_gain:99});
     return {ok:true,body:{pipeThrough:()=>({getReader:()=>({read})})}};
   };
-  const src = measure.slice(measure.indexOf('function deviationStep('),measure.indexOf('function setupModulation('));
+  const src = measure.slice(measure.indexOf('function receiverOptions('),measure.indexOf('function setupModulation('));
   const run = new Function('$','location','PRESETS','modTone','ptt','log','updateButtons','fetch','Date','document',
     'let busy=false;\n'+src+'\nreturn autoDeviation;')(k=>ui[k],{protocol:'http:',hostname:'127.0.0.1'},
     {'144MHz':{bandMinMHz:144,bandMaxMHz:146}},tone,{on:false},()=>{},()=>{},fetch,class extends Date { static now(){return now;} },{addEventListener(){},removeEventListener(){}});
-  await run(()=>saved=true);
+  await run(()=>saved=true, monitor);
+  if (monitor) {
+    assert(!saved && !stopped && gain === undefined && now === 10200);
+    assert.match(ui.devStatus.textContent, /偏移測定を終了/);
+    return;
+  }
   assert(stopped && !tone.cancelAuto);
   assert.equal(saved,!fault,ui.devStatus.textContent);
   if (!fault) assert.match(tone.calibration.note, /3500 Hz.*設定周波数からのずれ 123 Hz/);
   if (fault === 'overload') {
     assert.equal(now, 10100);
-    assert.match(ui.devStatus.textContent, /^PTT を離してください。.*入力過大/);
+    assert.match(ui.devStatus.textContent, /^PTT を離してください．.*入力過大/);
   }
   assert(Math.abs(ui.inModGain.value-(fault ? .15 : source === 'g227' ? .035*Math.sqrt(10) : .035)) < .00002);
 }
-Promise.all([checkAutomatic('sine'),checkAutomatic('g227'),...['lost','flat','late','over','overload'].map(f=>checkAutomatic('sine',f))])
+Promise.all([checkAutomatic('sine'),checkAutomatic('g227'),...['lost','flat','late','over','overload','monitor'].map(f=>checkAutomatic('sine',f))])
   .then(()=>console.log('Automatic deviation checks passed'));

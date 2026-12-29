@@ -29,7 +29,7 @@ def reference_gains(tuned_hz, ref_dbm):
     raise SystemExit("no reference table for this tuning; specify manual RFGR and IFGR")
 
 
-def parse_args():
+def parse_args(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--fc-hz", type=float, help="transmitter carrier frequency in Hz")
     p.add_argument("--span-hz", type=float, default=220_000, help="total captured span centered on carrier (default 220000)")
@@ -51,11 +51,12 @@ def parse_args():
     p.add_argument("--path-loss-db", type=float, help="total DUT-to-RSP1B loss at the measured frequency")
     p.add_argument("--gain-delta-db", type=float, help="measured RSP gain at target minus gain at 30 MHz")
     p.add_argument("--self-test", action="store_true", help="check relative-level math without SDR dependencies")
-    return p.parse_args()
+    return p.parse_args(argv)
 
 
-def main():
-    args = parse_args()
+def main(args=None):
+    if args is None:
+        args = parse_args()
     if args.self_test:
         assert abs(relative_level_db(0.001, 1.0) + 30.0) < 1e-12
         assert abs(relative_level_db(1.0, 1.0)) < 1e-12
@@ -74,6 +75,10 @@ def main():
             raise SystemExit("specify non-negative --path-loss-db for the RSP1B signal path")
     elif args.gain_delta_db is not None:
         raise SystemExit("--gain-delta-db requires --calibration")
+    model = getattr(args, "device", "RSP1B")
+    rtl = model == "RTL-SDR"
+    if rtl and args.path_loss_db is not None and (not args.calibration or args.gain_delta_db is None):
+        raise SystemExit("RTL-SDR の電力換算には校正 JSON と実測した利得差が必要です")
     import numpy as np
     from rsp1b_api import receive
     if not all(math.isfinite(x) for x in vars(args).values() if isinstance(x, float)):
@@ -91,27 +96,37 @@ def main():
     if abs(args.tune_offset_hz) + args.span_hz / 2 >= args.sample_rate / 2 - 5 * bin_hz:
         raise SystemExit("requested span reaches the Nyquist edge; increase sample-rate or reduce tune-offset/span")
     manual = args.rfgr is not None or args.ifgr_db is not None
-    if manual:
+    if rtl:
+        args.rfgr = args.ifgr_db = None
+    elif model != "RSP1B" and not manual:
+        raise SystemExit("この機種では LNA state と IF 利得低減量を指定してください")
+    elif manual:
         if args.ref_dbm is not None or args.rfgr is None or args.ifgr_db is None:
             raise SystemExit("use either --ref-dbm or both --rfgr and --ifgr-db")
     else:
         if args.ref_dbm is None:
             args.ref_dbm = -30
         args.rfgr, args.ifgr_db = reference_gains(args.fc_hz + args.tune_offset_hz, args.ref_dbm)
-    if not 2e6 <= args.sample_rate <= 10e6 or not 0 <= args.rfgr <= 9 or not 20 <= args.ifgr_db <= 59:
-        raise SystemExit("invalid RSP1B rate, LNA state or IF gain reduction")
+    if not 2e6 <= args.sample_rate <= 10e6 or (not rtl and not (0 <= args.rfgr <= 9 and 20 <= args.ifgr_db <= 59)):
+        raise SystemExit("invalid RSP rate, LNA state or IF gain reduction")
     if args.cal_cable_db < 0 or args.fft_size * args.averages > 32_000_000:
         raise SystemExit("invalid cable loss or capture too large")
     if not args.span_hz / 2 < abs(args.tune_offset_hz) < 768000 - args.span_hz / 2:
         raise SystemExit("keep the span away from DC and within the 1.536 MHz IF")
     settings = dict(sample_rate=args.sample_rate, fft_size=args.fft_size, ref_dbm=args.ref_dbm,
                     tune_offset_hz=args.tune_offset_hz)
-    if manual:
+    if model != "RSP1B":
+        settings.update(device=model)
+    if rtl:
+        settings.update(rtl_gain=args.rtl_gain)
+    elif manual:
         settings.update(rfgr=args.rfgr, ifgr_db=args.ifgr_db)
     if args.calibration:
         cal = json.loads(args.calibration.read_text(encoding="utf8"))
-        cal_gains = (args.rfgr, args.ifgr_db) if manual else reference_gains(30e6 + args.tune_offset_hz, args.ref_dbm)
-        fields = ("peak_dbfs", "cable_db", "gain_db", "peak_hz", "snr_db")
+        cal_gains = (args.rfgr, args.ifgr_db) if manual or rtl else reference_gains(30e6 + args.tune_offset_hz, args.ref_dbm)
+        fields = ("peak_dbfs", "cable_db", "peak_hz", "snr_db")
+        if not rtl:
+            fields += ("gain_db",)
         if (not isinstance(cal, dict) or cal.get("source") != "ZS405_CAL_30MHz_v1"
                 or cal.get("settings") != settings or not cal.get("receiver")
                 or (cal.get("rfgr"), cal.get("ifgr_db")) != cal_gains
@@ -120,15 +135,18 @@ def main():
                 or abs(cal["peak_hz"] - 30e6) > 1000 or cal["snr_db"] < 30):
             raise SystemExit("invalid CAL OUT file or different receiver settings")
         cal_time = dt.datetime.fromisoformat(cal["captured_at"]).isoformat()
-    print(f"RX only: LNA state {args.rfgr}, IF GR {args.ifgr_db} dB", flush=True)
+    if not rtl:
+        print(f"RX only: LNA state {args.rfgr}, IF GR {args.ifgr_db} dB", flush=True)
     iq, serial, gain = receive(args)
     captured = dt.datetime.now().astimezone().isoformat(timespec="seconds")
-    if not serial or not math.isfinite(gain):
+    if not serial or (not rtl and not math.isfinite(gain)):
         raise SystemExit("missing receiver identity or invalid gain")
+    if model != "RSP1B":
+        serial = model + ":" + serial
     receiver = sha256(serial.encode()).hexdigest()[:16]
     peak_sample = float(np.max(np.abs(iq)))
     if not 0 < peak_sample < 0.98:
-        raise SystemExit("empty, invalid or clipped RSP1B capture")
+        raise SystemExit("empty, invalid or clipped SDR capture")
     window = np.hanning(args.fft_size)
     power = np.zeros(args.fft_size)
     for frame in iq.reshape(args.averages, args.fft_size):
@@ -167,7 +185,7 @@ def main():
     correction = {}
     if args.calibration:
         if cal["receiver"] != receiver:
-            raise SystemExit("CAL OUT reference belongs to a different RSP1B")
+            raise SystemExit("CAL OUT reference belongs to a different receiver")
         delta = args.gain_delta_db
         if delta is None:
             if not gain or not cal["gain_db"]:
@@ -176,7 +194,7 @@ def main():
         tx_dbm = carrier_dbfs - cal["peak_dbfs"] - 36.5 - cal["cable_db"] - delta + args.path_loss_db
         print(f"CAL OUT referenced carrier: {tx_dbm:.2f} dBm (gain delta {delta:+.2f} dB)")
         correction = dict(carrier_tx_dbm=round(tx_dbm, 4), cal_source=cal["source"], cal_at=cal_time,
-                          cal_rfgr=cal["rfgr"], cal_ifgr_db=cal["ifgr_db"], cal_peak_dbfs=cal["peak_dbfs"], cal_cable_db=cal["cable_db"], cal_gain_db=cal["gain_db"],
+                          cal_rfgr=cal["rfgr"], cal_ifgr_db=cal["ifgr_db"], cal_peak_dbfs=cal["peak_dbfs"], cal_cable_db=cal["cable_db"], cal_gain_db=cal.get("gain_db"),
                           gain_delta_db=delta, delta_source="api" if args.gain_delta_db is None else "measured",
                           path_loss_db=args.path_loss_db)
     elif args.path_loss_db is not None:
@@ -190,11 +208,17 @@ def main():
         print(f"API carrier estimate: {tx_dbm:.2f} dBm")
     path = args.output or f"rsp_oob_{stamp}.csv"
     with open(path, "x", newline="", encoding="utf-8-sig") as f:
-        f.write(f"# source=SDRplay API 3.15 RSP1B,captured_at={captured},receiver={receiver},ref_dbm={args.ref_dbm if not manual else 'manual'},gain_db={gain}\n")
+        source = "librtlsdr RTL-SDR" if rtl else f"SDRplay API 3.15 {model}"
+        f.write(f"# source={source},captured_at={captured},receiver={receiver}")
+        if rtl:
+            f.write(f",tuner_gain_db={args.rtl_gain / 10}\n")
+        else:
+            f.write(f",ref_dbm={args.ref_dbm if args.ref_dbm is not None else 'manual'},gain_db={gain}\n")
         if correction:
-            f.write("# " + ",".join(f"{k}={v}" for k, v in correction.items()) + "\n")
+            f.write("# " + ",".join(f"{k}={v}" for k, v in correction.items() if v is not None) + "\n")
         f.write(f"# carrier_hz={args.fc_hz:.3f},carrier_peak_hz={args.fc_hz + offsets[carrier_i]:.3f},carrier_peak_dBFS={carrier_dbfs:.2f},carrier_search_hz={args.carrier_search_hz:.1f},carrier_snr_db={carrier_snr_db:.2f}\n")
-        f.write(f"# tuned_center_hz={actual_center_hz:.3f},tune_offset_hz={args.tune_offset_hz:.3f},sample_rate_sps={args.sample_rate:.3f},rfgr={args.rfgr:g},ifgr_db={args.ifgr_db:g},peak_sample={peak_sample:.6f},fft_size={args.fft_size},bin_width_hz={bin_hz:.6f},enbw_hz={enbw_hz:.6f},averages={args.averages},window=Hann\n")
+        gr = "" if rtl else f"rfgr={args.rfgr:g},ifgr_db={args.ifgr_db:g},"
+        f.write(f"# tuned_center_hz={actual_center_hz:.3f},tune_offset_hz={args.tune_offset_hz:.3f},sample_rate_sps={args.sample_rate:.3f},{gr}peak_sample={peak_sample:.6f},fft_size={args.fft_size},bin_width_hz={bin_hz:.6f},enbw_hz={enbw_hz:.6f},averages={args.averages},window=Hann\n")
         writer = csv.writer(f)
         writer.writerow(["freq_Hz", "level_dBFS", "relative_dBc"])
         for i in np.flatnonzero(keep):
