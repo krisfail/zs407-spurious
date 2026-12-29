@@ -1,4 +1,4 @@
-"""Live 1 kHz FM deviation meter for the RSP1B (receive only)."""
+"""Local measurement server and standalone RSP1B FM deviation meter."""
 import argparse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 from threading import Lock
 import time
 from types import SimpleNamespace
+import app_storage
 import numpy as np
 from rsp1b_api import MODELS, receive
 from rsp1b_oob_capture import reference_gains
@@ -123,12 +124,20 @@ class Meter(BaseHTTPRequestHandler):
         return self.headers.get("Host") == host
 
     def do_GET(self):
-        if not self.allowed() or self.path not in ("/", "/spurious_measure.html", "/spurious_report.html"):
+        if not self.allowed():
+            return self.send_error(403)
+        tools = Path(__file__).resolve().parent
+        if self.path in ("/", "/spurious_measure.html", "/spurious_report.html"):
+            source = tools.parent / (self.path[1:] or "spurious_measure.html")
+            mime = "text/html"
+        elif self.path in ("/app_storage.js", "/common.js"):
+            source = tools / self.path[1:]
+            mime = "text/javascript"
+        else:
             return self.send_error(404)
-        name = self.path[1:] or "spurious_measure.html"
-        page = (Path(__file__).resolve().parents[1] / name).read_bytes()
+        page = source.read_bytes()
         self.send_response(200)
-        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Type", mime + "; charset=utf-8")
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
@@ -141,6 +150,8 @@ class Meter(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.allowed() or self.headers.get("Origin") != "http://" + self.headers["Host"]:
             return self.send_error(403)
+        if self.path.startswith("/storage/"):
+            return app_storage.handle(self)
         if self.path in ("/capture", "/shutdown"):
             if self.headers.get("Content-Type") != "application/json":
                 return self.send_error(400)
@@ -213,7 +224,7 @@ def serve(gui=False):
     with ThreadingHTTPServer(("127.0.0.1", 8765), Meter) as server:
         print("測定アプリ http://127.0.0.1:8765/  終了 Ctrl+C", flush=True)
         if gui:
-            os.startfile("microsoft-edge:http://127.0.0.1:8765/")
+            os.startfile("http://127.0.0.1:8765/")
         try:
             server.serve_forever()
         except KeyboardInterrupt:
@@ -223,7 +234,7 @@ def serve(gui=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--app", action="store_true", help="Start the local measurement app")
-    parser.add_argument("--gui", action="store_true", help="Start the measurement app in Edge")
+    parser.add_argument("--gui", action="store_true", help="Open the measurement app in the default browser")
     parser.add_argument("--fc-hz", type=int)
     parser.add_argument("--max-dev-hz", type=int, choices=range(1000, 5001), metavar="1000..5000")
     parser.add_argument("--ref-dbm", type=int, choices=range(-100, 21, 10), default=-30)
@@ -231,7 +242,7 @@ def main():
     if args.app or args.gui:
         return serve(args.gui)
     if args.fc_hz is None or args.max_dev_hz is None:
-        parser.error("--fc-hz and --max-dev-hz required without --app")
+        parser.error("--fc-hz and --max-dev-hz required unless --app or --gui is specified")
     if not valid_frequency(args.fc_hz):
         parser.error("144 MHz / 430 MHz only")
     configure(args)

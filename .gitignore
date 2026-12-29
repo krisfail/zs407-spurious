@@ -1,2 +1,6 @@
 .venv/
 __pycache__/
+/Spurious_Measurements/
+/JARD_Measurements/
+/equipment.ini
+/settings.json

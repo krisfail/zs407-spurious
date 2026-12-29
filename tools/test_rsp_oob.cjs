@@ -4,7 +4,17 @@ const path = require('node:path');
 function load(page, names) {
   const html = fs.readFileSync(path.join(__dirname, '..', page), 'utf8');
   const js = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).join('\n');
-  return new Function('location', js.replace(/^(init|rpInit)\(\);/gm, '') + '\nreturn {' + names + '}')({search:''});
+  const common = fs.readFileSync(path.join(__dirname, 'common.js'), 'utf8');
+  return new Function('location', 'appStore', common + '\n' + js + '\nreturn {' + names + '}')({search:''}, {
+    start() {},
+    async read(dir, name) {
+      if (name.endsWith('.csv')) return new Blob([dir.text]);
+      throw new DOMException('No image', 'NotFoundError');
+    }
+  });
+}
+function csvEntry(text) {
+  return { name: 'test.csv', dir: { text } };
 }
 const app = load('spurious_measure.html', 'parseRsp,effectivePreset,screenPlan,analyze,buildCsv,reportRow');
 const report = load('spurious_report.html', 'buildFromCsv,reportRow,paperCells,paperOriginals');
@@ -38,18 +48,23 @@ async function run(band, fc, model='RSP1B') {
     oobData:[],nearData:[],spurData:[{f:fc,v:-4,range:0},{f:fc+20e6,v:-80,range:0}],rsp};
   for(const transfer of [true,false]) {
     rsp.transfer=transfer;
-    m.mod={on:true, source:transfer?'g227':'sine', toneHz:1000};
+    const coupling = band === '144MHz' ? (transfer ? '音響結合' : '電気的接続') : '';
+    m.mod={on:true, coupling, source:transfer?'g227':'sine', toneHz:1000};
     const a=app.analyze(m);
     assert.equal(a.carrier.c,36);
     assert.equal(a.oobOk,transfer?true:null);
     assert.equal(a.oobPeak?.c,transfer?-28:undefined);
     const text=app.buildCsv(m,a,'test');
-    const back=await report.buildFromCsv({name:'test.csv',handle:{getFile:()=>({text:()=>text})}});
+    const back=await report.buildFromCsv(csvEntry(text));
     const row=report.reportRow(back.m,back.a);
     assert.equal(row.oobDbc,'-65.0');
     assert.equal(row.oobDbm,transfer?'-28.0':'');
     assert.equal(row.oobJ,app.reportRow(m,a).oobJ);
     assert(row.note.includes(model + ' 2026-12-28'));
+    assert.equal(back.m.mod.coupling,coupling);
+    assert.equal(row.mod,app.reportRow(m,a).mod);
+    if (coupling) assert(row.mod.includes(coupling));
+    else assert.doesNotMatch(row.mod,/音響結合|電気的接続/);
     assert(back.m.mod.on);
     assert.equal(back.m.mod.source,m.mod.source);
     assert(row.mod.includes(transfer?'G.227':'1 kHz'));
@@ -85,7 +100,7 @@ if (process.argv[2]) {
   assert.equal(a.oobOk,null);
   assert(Math.abs(a.oobPeak.c+29)<0.01);
   const text=app.buildCsv(m,a,'test');
-  report.buildFromCsv({name:'test.csv',handle:{getFile:()=>({text:()=>text})}}).then(back=>{
+  report.buildFromCsv(csvEntry(text)).then(back=>{
     const row=report.reportRow(back.m,back.a);
     assert.equal(row.oobDbm,'-29.0');
     assert(row.note.includes('30 MHz CAL OUT 基準・利得差は API 推定'));

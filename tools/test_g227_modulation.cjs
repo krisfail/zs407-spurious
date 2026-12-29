@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
 const measure = fs.readFileSync('spurious_measure.html','utf8');
-const report = fs.readFileSync('spurious_report.html','utf8');
+const report = fs.readFileSync('tools/common.js','utf8') + fs.readFileSync('spurious_report.html','utf8');
 const coeffs = JSON.parse(measure.match(/const G227_COEFFS = (\{[^\n]*\});/)[1]);
 assert.deepEqual(Object.keys(coeffs), ['44100','48000']);
 for (const c of Object.values(coeffs)) {
@@ -39,8 +39,17 @@ async function checkAdjustment() {
     async stop() { stopped = true; }
   };
   const src = measure.slice(measure.indexOf('function setupModulation()'), measure.indexOf('function checkSink('));
-  new Function('$','modTone','CONFIG','ptt','localStorage','log','updateButtons',
-    'let busy=false;\n'+src+'\nsetupModulation();')(get,tone,{modulation:{}},{on:false},{},()=>{},()=>{});
+  new Function('$','modTone','CONFIG','ptt','appStore','log','updateButtons',
+    'let busy=false;\n'+src+'\nsetupModulation();')(get,tone,{modulation:{}},{on:false},{getItem(){},setItem(){}},()=>{},()=>{});
+  assert.equal(get('modCoupling').value, '電気的接続');
+  tone.calibration = {gain:.1};
+  get('inModSink').value = 'AIOC';
+  get('modCoupling').value = '音響結合';
+  get('modCoupling').onchange();
+  get('modCoupling').change();
+  assert.equal(get('inModSink').value, '');
+  assert.equal(tone.calibration, null);
+  assert.match(get('couplingHelp').textContent, /内蔵マイク/);
   const button = get('btnDeviation');
   const adjusting = button.onclick();
   await Promise.resolve();
@@ -58,7 +67,7 @@ async function checkAdjustment() {
 checkAdjustment().then(() => console.log('Live tone adjustment checks passed'));
 
 async function checkAutomatic(source, fault) {
-  const ui = Object.fromEntries(Object.entries({rxModel:'RSP1B',rspManual:'',rspRef:-30,devBand:'144', inFc144:145, maxDev:5000, devCap:.2,
+  const ui = Object.fromEntries(Object.entries({modCoupling:'音響結合',rxModel:'RSP1B',rspManual:'',rspRef:-30,devBand:'144', inFc144:145, maxDev:5000, devCap:.2,
     modSource:source, inModSink:'audio', inModGain:.15, btnAutoDev:'', btnMonitor:'', devStatus:''}).map(([k,value])=>[k,{value, checkValidity:()=>true}]));
   const monitor = fault === 'monitor';
   if (monitor) {
@@ -108,6 +117,7 @@ async function checkAutomatic(source, fault) {
   }
   assert(stopped && !tone.cancelAuto);
   assert.equal(saved,!fault,ui.devStatus.textContent);
+  if (!fault) assert.equal(tone.calibration.coupling, '音響結合');
   if (!fault) assert.match(tone.calibration.note, /3500 Hz.*設定周波数からのずれ 123 Hz/);
   if (fault === 'overload') {
     assert.equal(now, 10100);
