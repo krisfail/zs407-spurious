@@ -104,7 +104,7 @@
     <div id="transmitters"></div>
     <button type="button" id="newTx">送信機を追加</button>
     <p id="paperCount"></p>
-    <p class="note">変更時は対象の送信機番号を入力してください。申請者を連絡先にも転記します。</p>
+    <p class="note">変更時は対象の送信機番号を入力してください。連絡先には申請者の氏名、フリガナ、電話番号、メールアドレスを転記します。</p>
     <h3>そろえる書類・郵送前の確認</h3>
     <ul id="requiredDocs"></ul>
     <p><a href="https://www.jard.or.jp/warranty/kihondata/Handling%20of%20custom-built%20or%20non-listed%20transmitters.pdf" target="_blank" rel="noopener">非掲載機の取扱い</a>　<a href="https://www.jard.or.jp/warranty/kihondata/program.xlsx">簡易な適合確認プログラム</a>　<a href="https://www.jard.or.jp/warranty/kihondata/secondary_business_example.pdf" target="_blank" rel="noopener">二次業務の記載例</a></p>
@@ -3615,7 +3615,7 @@ function reportJudge(a, ok, skipped) {
 
 function rspLabel(rsp, ref) {
   if (rsp.meta?.cal_source === 'API_gain') return 'API の利得から推定（参考値）';
-  if (rsp.meta?.cal_source) return rsp.meta.delta_source === 'api' ? 'CAL OUT で直接校正・利得差は API 推定（参考値）' : 'CAL OUT で直接校正・利得差は実測';
+  if (rsp.meta?.cal_source) return rsp.meta.delta_source === 'api' ? '30 MHz CAL OUT 基準・利得差は API 推定（参考値）' : '30 MHz CAL OUT 基準・利得差は実測';
   return ref ? 'tinySA の搬送波を基準に換算' : '相対値のみ';
 }
 

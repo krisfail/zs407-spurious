@@ -70,6 +70,9 @@ async function checkAutomatic(source, fault) {
     now += 100;
     assert(now < 16000);
     const frame = {at:now, dev:gain*100000, offset:123};
+    if (fault === 'overload') frame.error = '入力過大';
+    if (!fault && now === 10100) frame.reason = '信号待ち';
+    if (!fault && now === 10200) assert.match(ui.devStatus.textContent, /手動送信/);
     if (fault === 'flat') frame.dev = 900;
     if (fault === 'lost' && now > 10100) frame.reason = '信号断';
     if (fault === 'late') frame.at -= 1000;
@@ -87,8 +90,12 @@ async function checkAutomatic(source, fault) {
   await run(()=>saved=true);
   assert(stopped && !tone.cancelAuto);
   assert.equal(saved,!fault,ui.devStatus.textContent);
-  if (!fault) assert(tone.calibration.note.includes('3500 Hz'));
+  if (!fault) assert.match(tone.calibration.note, /3500 Hz.*設定周波数からのずれ 123 Hz/);
+  if (fault === 'overload') {
+    assert.equal(now, 10100);
+    assert.match(ui.devStatus.textContent, /^PTT を離してください。.*入力過大/);
+  }
   assert(Math.abs(ui.inModGain.value-(fault ? .15 : source === 'g227' ? .035*Math.sqrt(10) : .035)) < .00002);
 }
-Promise.all([checkAutomatic('sine'),checkAutomatic('g227'),...['lost','flat','late','over'].map(f=>checkAutomatic('sine',f))])
+Promise.all([checkAutomatic('sine'),checkAutomatic('g227'),...['lost','flat','late','over','overload'].map(f=>checkAutomatic('sine',f))])
   .then(()=>console.log('Automatic deviation checks passed'));

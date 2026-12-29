@@ -16,9 +16,13 @@ N = FS // 10
 RATE = 64_000
 
 
+class SignalPending(ValueError):
+    """No usable carrier yet."""
+
+
 def measure(iq):
     if len(iq) != N or not np.isfinite(iq).all() or np.max(np.abs(iq)) >= .98:
-        raise ValueError("入力過大またはデータ異常")
+        raise ValueError("入力過大または受信データ異常。減衰量と受信機の接続を確認してください")
     # Translate the offset carrier and isolate +/-16 kHz before phase discrimination.
     center = N - OFFSET // 10
     band = np.fft.fft(iq)[center-1600:center+1600]
@@ -26,7 +30,7 @@ def measure(iq):
     z = z[320:-319]  # discard edge transients, leaving 90 complete tone periods
     amplitude = np.abs(z)
     if amplitude.min() < .45 * amplitude.mean() or amplitude.mean() < 1e-4:
-        raise ValueError("受信信号不足・干渉")
+        raise SignalPending("受信信号が弱いか、干渉があります")
     freq = np.angle(z[1:] * z[:-1].conj()) * (RATE / (2*np.pi))
     error = freq.mean()
     if abs(error) > 5000:
@@ -103,7 +107,7 @@ class Meter(BaseHTTPRequestHandler):
             def display(iq):
                 try:
                     offset, deviation = measure(iq)
-                except ValueError as exc:
+                except SignalPending as exc:
                     self.send_frame(reason=str(exc))
                 else:
                     self.send_frame(offset=offset, dev=deviation)
@@ -147,7 +151,7 @@ def main():
     def display(iq):
         try:
             error, dev = measure(iq)
-            msg = f"中心差 {error:+.0f} Hz   偏移 ±{dev:.0f} Hz   {100*dev/args.max_dev_hz:.1f}%   {judge(dev, args.max_dev_hz)}"
+            msg = f"設定周波数からのずれ {error:+.0f} Hz   偏移 ±{dev:.0f} Hz   {100*dev/args.max_dev_hz:.1f}%   {judge(dev, args.max_dev_hz)}"
         except ValueError as exc:
             msg = f"判定不可   {exc}"
         print("\r" + msg + " " * 28, end="", flush=True)

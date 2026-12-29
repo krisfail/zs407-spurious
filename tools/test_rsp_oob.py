@@ -134,6 +134,10 @@ with fm.ThreadingHTTPServer(("127.0.0.1", 0), fm.Meter) as server:
         with patch.object(fm, "receive", lambda args, monitor: monitor(iq)):
             status, data = request(origin, "145000000")
             assert status == 200 and abs(json.loads(data)["dev"]-5300) < 2
+        for block, key in [(np.zeros(fm.N), "reason"), (iq*11, "error"), (blocks[0], "error")]:
+            with patch.object(fm, "receive", lambda args, monitor: monitor(block)):
+                status, data = request(origin, "145000000")
+                assert status == 200 and key in json.loads(data)
     finally:
         server.shutdown()
         thread.join()

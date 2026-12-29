@@ -2707,7 +2707,7 @@ async function autoDeviation(save) {
         if (!(Math.abs(Date.now() - frame.at) < 500)) throw new Error('受信データが遅れています');
         if (frame.reason) {
           if (seen) throw new Error(frame.reason);
-          status.textContent = (fc / 1e6) + ' MHz で手動送信してください。' + frame.reason;
+          status.textContent = (fc / 1e6) + ' MHz の信号を待っています。未送信なら手動送信を開始してください。送信中なら PTT を離し、受信経路を確認してください。';
           continue;
         }
         seen = true;
@@ -2715,7 +2715,7 @@ async function autoDeviation(save) {
         watchdog = setTimeout(() => cancel('受信が途切れました'), 800);
         if (frame.at - lastChange < 450) continue;
         const reading = '偏移 ±' + Math.round(frame.dev) + ' Hz ／ 目標 ' + Math.round(.7 * max) +
-          ' Hz　中心差 ' + Math.round(frame.offset) + ' Hz　正弦波音量 ' + state.gain.toFixed(5);
+          ' Hz　設定周波数からのずれ ' + Math.round(frame.offset) + ' Hz　正弦波音量 ' + state.gain.toFixed(5);
         const result = deviationStep(state, frame.dev, max, cap / factor);
         status.textContent = reading + '　' + result;
         if (result === '完了') {
@@ -4160,7 +4160,7 @@ function reportJudge(a, ok, skipped) {
 
 function rspLabel(rsp, ref) {
   if (rsp.meta?.cal_source === 'API_gain') return 'API の利得から推定（参考値）';
-  if (rsp.meta?.cal_source) return rsp.meta.delta_source === 'api' ? 'CAL OUT で直接校正・利得差は API 推定（参考値）' : 'CAL OUT で直接校正・利得差は実測';
+  if (rsp.meta?.cal_source) return rsp.meta.delta_source === 'api' ? '30 MHz CAL OUT 基準・利得差は API 推定（参考値）' : '30 MHz CAL OUT 基準・利得差は実測';
   return ref ? 'tinySA の搬送波を基準に換算' : '相対値のみ';
 }
 

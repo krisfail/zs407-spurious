@@ -87,11 +87,14 @@ if (process.argv[2]) {
   report.buildFromCsv({name:'test.csv',handle:{getFile:()=>({text:()=>text})}}).then(back=>{
     const row=report.reportRow(back.m,back.a);
     assert.equal(row.oobDbm,'-29.0');
-    assert(row.note.includes('直接校正'));
+    assert(row.note.includes('30 MHz CAL OUT 基準・利得差は API 推定'));
     assert(row.note.includes('参考値'));
   });
   const measured=app.parseRsp(fs.readFileSync(process.argv[3],'utf8'),fc,40000);
-  assert.equal(app.analyze({...m,rsp:measured}).oobOk,true);
+  const calibrated = {...m,rsp:measured};
+  const result = app.analyze(calibrated);
+  assert.equal(result.oobOk,true);
+  assert(app.reportRow(calibrated,result).note.includes('30 MHz CAL OUT 基準・利得差は実測'));
   const api=app.parseRsp(fs.readFileSync(process.argv[4],'utf8'),fc,40000);
   assert(Math.abs(api.directDbm-24.48)<0.01);
   assert.equal(app.analyze({...m,rsp:api}).oobOk,null);
