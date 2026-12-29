@@ -61,8 +61,8 @@
   <div>測定者：<input type="text" id="inOperator" size="20" placeholder="空欄なら CSV の測定者"></div>
   <div><label><input type="checkbox" id="chkMeterUsed" checked>通過形電力計を使用した</label>（オフにすると，電力計の読み・equipment.ini の [電力計] を成績書に載せません）</div>
   <table class="bandsel">
-    <tr><td>V（144MHz帯）</td><td>電力 <input type="number" id="inMeterW144" step="0.1" style="width:6em"> W　SWR <input type="number" id="inSwr144" step="0.01" style="width:5em"></td></tr>
-    <tr><td>U（430MHz帯）</td><td>電力 <input type="number" id="inMeterW430" step="0.1" style="width:6em"> W　SWR <input type="number" id="inSwr430" step="0.01" style="width:5em"></td></tr>
+    <tr><td>V（144MHz帯）</td><td>電力 <input type="number" id="inMeterW144" min="0" step="any" style="width:6em"> W　SWR <input type="number" id="inSwr144" min="1" step="any" style="width:5em"></td></tr>
+    <tr><td>U（430MHz帯）</td><td>電力 <input type="number" id="inMeterW430" min="0" step="any" style="width:6em"> W　SWR <input type="number" id="inSwr430" min="1" step="any" style="width:5em"></td></tr>
   </table>
   <details id="equipBox"><summary>機材（equipment.ini）<span id="equipStatus" class="note"></span></summary>
     <textarea id="equipText" rows="12"></textarea>
@@ -206,7 +206,11 @@ async function buildFromCsv(entry) {
   const d = parseMeasCsv(await (await appStore.read(entry.dir, entry.name)).text());
   const I = d.info, R = d.result;
   const band = /430/.test(I.band || entry.band) ? '430MHz' : '144MHz';
-  const attDb = Number(I.external_att_dB), cableDb = Number(I.cable_loss_dB) || 0;
+  const attDb = Number(I.external_att_dB), cableDb = Number(I.cable_loss_dB ?? 0);
+  if (!I.external_att_dB?.trim() || I.cable_loss_dB?.trim() === '' ||
+      !(attDb >= 0 && cableDb >= 0 && Number.isFinite(attDb + cableDb))) {
+    throw new Error(entry.name + ' の外付け ATT とケーブル損失を確認してください');
+  }
   const fc = Number(I.fc_nominal_Hz);
   const opts = { rbw300: /300kHz/.test(I.opt_rbw_above_1GHz || ''), near: /^ON/.test(I.opt_near_carrier_scan || ''), harm: /^ON/.test(I.opt_harmonic_rescan || ''), known: /^ON/.test(I.opt_known_artifacts || ''),
     screen: /^ON/.test(I.acquisition_method || ''), oobBands: /^ON/.test(I.oob_measured || '') ? [band] : [], segmented: !/全域 1 画面/.test(I.spur_screen_layout || '') };   // oobBands（帯域外を測ったか）
@@ -226,6 +230,7 @@ async function buildFromCsv(entry) {
   a.carrierOob = R.oob_carrier_ref_corrected_dBm ? { c: Number(R.oob_carrier_ref_corrected_dBm), f: Number(R.oob_carrier_ref_freq_Hz) } : a.carrier;
   a.oobSkipped = /^測定せず/.test(R.oob_judgement || '');
   if ((R.measurement_valid || 'YES') !== 'YES') a.invalid = R.measurement_valid;
+  a.levelNote = R.level_check_note || '';
   a.oobOk = okOf(R.oob_judgement); a.spurOk = okOf(R.spur_judgement);
   a.floorRanges = String(R.spur_floor_unjudged || '').split(' / ').filter((x) => x).map((x) => { const mm = x.match(/(\d+(?:\.\d+)?)〜(\d+(?:\.\d+)?)\s*Hz\s*(\d+)点/); return mm ? { label: x.split(' ')[0], min: Number(mm[1]), max: Number(mm[2]), n: Number(mm[3]) } : null; }).filter((x) => x);
   const pk = (rows, f) => { let b = null; for (const r of rows) if (f(r) && (!b || r.c > b.c)) b = r; return b; };
@@ -275,7 +280,7 @@ async function scanFolder() {
         const band = /430MHz/.test(fName) ? '430MHz' : '144MHz';
         const key = `${I.model || mName}\t${I.serial_number || sName}`;
         if (!units.has(key)) units.set(key, { model: I.model || mName, sn: I.serial_number || sName, files: { '144MHz': [], '430MHz': [] } });
-        units.get(key).files[band].push({ name: fName, dir, band, top, old: top === DATA_DIR_OLD, lpf: /あり/.test(I.lpf || ''), at: new Date(I.measured_at), ver: I.app_version,
+        units.get(key).files[band].push({ name: fName, dir, band, invalid: (d.result.measurement_valid || 'YES') !== 'YES', top, old: top === DATA_DIR_OLD, lpf: /あり/.test(I.lpf || ''), at: new Date(I.measured_at), ver: I.app_version,
           spurJ: d.result.spur_judgement || '', oobJ: d.result.oob_judgement || '' });
         nFiles++;
       }
@@ -303,10 +308,11 @@ function fillBands() {
     const none = document.createElement('option'); none.value = ''; none.textContent = '（使わない）'; sel.appendChild(none);
     if (!u) { sel.disabled = true; continue; }
     const list = u.files[b];
-    list.forEach((e, i) => { const o = document.createElement('option'); o.value = String(i); o.textContent = `${e.name}${e.old ? `（${DATA_DIR_OLD}）` : ''}　フィルタ${e.lpf ? 'あり' : 'なし'}　スプリアス ${e.spurJ.split('（')[0]}　v${e.ver}`; sel.appendChild(o); });
+    list.forEach((e, i) => { const o = document.createElement('option'); o.value = String(i); o.textContent = `${e.name}${e.invalid ? "（測定無効）" : ""}${e.old ? `（${DATA_DIR_OLD}）` : ''}　フィルタ${e.lpf ? 'あり' : 'なし'}　スプリアス ${e.spurJ.split('（')[0]}　v${e.ver}`; sel.appendChild(o); });
     // 初期：LPF ありの最新，無ければ LPF なしの最新（spurious_measure.html の reportSelection と同じ決まり）
-    const iL = list.findIndex((e) => e.lpf);
-    sel.value = list.length ? String(iL >= 0 ? iL : 0) : '';
+    const iL = list.findIndex((e) => e.lpf && !e.invalid);
+    const index = iL >= 0 ? iL : list.findIndex(e => !e.invalid);
+    sel.value = index >= 0 ? String(index) : '';
     sel.disabled = false;
   }
   updateReportBtn();
@@ -322,11 +328,12 @@ async function prepareSelection() {
     const v = $('sel' + b).value;
     if (v === '') continue;
     sel[b] = await buildFromCsv(u.files[b][Number(v)]);
+    if (sel[b].a.invalid) throw new Error(b + ' は測定無効です．別の測定を選んでください');
     const op = $('inOperator').value.trim();
     if (op) sel[b].m.operator = op;
     log(`${PRESETS[b].label}：${sel[b].saved}`);
   }
-  const meter = {}; for (const b of Object.keys(PRESETS)) meter[b] = meterReading(b);
+  const meter = {}; for (const b of Object.keys(sel)) meter[b] = meterReading(b);
   return applyOobOmit({ model: u.model, sn: u.sn, sel, meter, meterUsed: meterUsed(), equipText: $('equipText').value });   // meterUsed　v0.5.35：帯域外の省略
 }
 

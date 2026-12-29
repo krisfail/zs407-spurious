@@ -127,3 +127,13 @@ async function checkAutomatic(source, fault) {
 }
 Promise.all([checkAutomatic('sine'),checkAutomatic('g227'),...['lost','flat','late','over','overload','monitor'].map(f=>checkAutomatic('sine',f))])
   .then(()=>console.log('Automatic deviation checks passed'));
+
+async function checkUnavailableSink() {
+  const src = measure.slice(measure.indexOf('const modTone ='), measure.indexOf('function modEnabled()'));
+  let closed = false;
+  class Context { async close() { closed = true; } }
+  const tone = new Function('window', '$', src + '\nreturn modTone;')({AudioContext:Context}, () => ({value:'chosen'}));
+  await assert.rejects(tone.start('sine', 0.1), /出力先/);
+  assert(closed);
+}
+checkUnavailableSink();

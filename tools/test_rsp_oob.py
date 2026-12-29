@@ -15,6 +15,9 @@ import rsp1b_oob_capture as capture
 assert capture.reference_gains(30.2e6, -30) == (3, 59)
 assert capture.reference_gains(145.2e6, -20) == (8, 50)
 assert capture.reference_gains(435.2e6, -20) == (8, 59)
+for ref in (-110, -35, 21):
+    with np.testing.assert_raises(ValueError):
+        capture.reference_gains(145.2e6, ref)
 ffi, dll = rsp1b_api.load_api()
 hw = ffi.new("sdrplay_api_DevParamsT *")
 rx = ffi.new("sdrplay_api_RxChannelParamsT *")

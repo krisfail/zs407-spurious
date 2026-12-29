@@ -16,9 +16,68 @@ function load(page, names) {
 function csvEntry(text) {
   return { name: 'test.csv', dir: { text } };
 }
-const app = load('spurious_measure.html', 'parseRsp,effectivePreset,screenPlan,analyze,buildCsv,reportRow');
+const app = load('spurious_measure.html', 'parseRsp,effectivePreset,screenPlan,analyze,buildCsv,reportRow,readPath,readFrequency,readIntAtt,safetyCheck,meterReading,formatMHz,measurementConditions,applyExtGain,setDevice:device=>{dev=device}');
 const report = load('spurious_report.html', 'buildFromCsv,reportRow,paperCells,paperOriginals');
 
+const inputs = {};
+global.document = {getElementById: id => inputs[id]};
+function number(id, value) {
+  inputs[id] = {value, valueAsNumber:value === '' ? NaN : Number(value), checkValidity:()=>true};
+}
+inputs.safetyMsg = {};
+number('inPower', '5');
+number('inCable', '0.25');
+number('inAtt', '39.75');
+assert.equal(app.readPath().attDb, 39.75);
+assert(app.safetyCheck());
+for (const loss of ['', '-1', '0', '30']) {
+  number('inAtt', loss);
+  assert(!app.safetyCheck());
+}
+number('inPower','0.001');
+number('inAtt','0');
+assert(app.safetyCheck());
+number('inCable','');
+assert(!app.safetyCheck());
+number('inIntAtt','');
+assert(app.readIntAtt().err);
+number('inFc144','145.0125');
+assert.equal(app.readFrequency('144MHz'), 145012500);
+assert.equal(app.formatMHz(145012500), '145.0125');
+assert.equal(app.formatMHz(145000001), '145.000001');
+number('inFc144','');
+assert.equal(app.readFrequency('144MHz'), null);
+number('inMeterW144','0');
+number('inSwr144','');
+assert.deepEqual(app.meterReading('144MHz'), {w:0,swr:null});
+inputs.inSwr144.checkValidity = () => false;
+assert.throws(()=>app.meterReading('144MHz'), /SWR/);
+
+async function checkCorrection() {
+  let offset = 0, rounded = false;
+  const commands = [];
+  app.setDevice({
+    async setRbw() {},
+    async send(cmd) {
+      commands.push(cmd);
+      if (cmd === 'ext_gain') return String(offset);
+      if (cmd.startsWith('ext_gain ')) {
+        offset = Number(cmd.split(' ')[1]);
+        if (rounded) offset = Math.round(offset);
+      }
+      return '';
+    },
+    async scan() { return [{v:-100-offset}]; }
+  });
+  inputs.log = {value:''};
+  assert.equal((await app.applyExtGain(39.75)).db,-39.75);
+  rounded = true;
+  for (const loss of [39.75, 0, 1.5, 101]) {
+    assert.equal((await app.applyExtGain(loss)).applied,false);
+    assert.equal(offset,0);
+  }
+  assert(!commands.includes('ext_gain -101'));
+}
 async function run(band, fc, model='RSP1B') {
   const opts = { screen:true, rsp:true, oobBands:[band] };
   const p = app.effectivePreset(band, opts, fc);
@@ -46,6 +105,28 @@ async function run(band, fc, model='RSP1B') {
   const m={band,opts,fcNominalHz:fc,preset:p,saModel:'ZS405',model:'test',sn:'test',startedAt:new Date(),
     deviceVersion:'test',deviceInfo:'test',intAtt:23,powerW:5,cableDb:0,attDb:40,preCheck:{ok:true,v:-3,c:37,f:fc},
     oobData:[],nearData:[],spurData:[{f:fc,v:-4,range:0},{f:fc+20e6,v:-80,range:0}],rsp};
+  const fractional = {...m, attDb:39.75, cableDb:0.25};
+  const saved = await report.buildFromCsv(csvEntry(app.buildCsv(fractional,app.analyze(fractional),'test')));
+  assert.equal(saved.m.attDb,39.75);
+  assert.equal(saved.m.cableDb,0.25);
+  assert.equal(saved.a.carrier.c,36);
+  assert.match(app.measurementConditions(saved.m).join(' '), /39\.75 dB.*0\.25 dB.*40 dB/);
+  const broken=app.buildCsv(fractional,app.analyze(fractional),'test').replace('external_att_dB,39.75','external_att_dB,');
+  await assert.rejects(report.buildFromCsv(csvEntry(broken)), /外付け ATT/);
+  const near = {...m,preset:app.effectivePreset(band,{...opts,near:true},fc),
+    nearData:[{f:fc,v:-3},{f:fc+150000,v:-33}]};
+  assert.equal(app.analyze(near).spurOk,false);
+  const floor = {...m,baseline:{fcHz:fc,oobData:[],spurData:[{range:0,fRaw:'peak',v:-50}]},
+    spurData:[m.spurData[0],{...m.spurData[1],fRaw:'peak'}]};
+  assert.equal(app.analyze(floor).spurOk,null);
+  const zoom = [{f:fc+20e6,v:-30,range:0}];
+  assert.equal(app.analyze({...floor,zoomData:zoom}).spurOk,null);
+  assert.equal(app.analyze({...m,zoomData:zoom}).spurOk,true);
+  const mismatch = {...m,powerW:1,preCheck:{ok:true,v:-20,c:20,f:fc},rsp:{...rsp,directDbm:20}};
+  const uncertain = app.analyze(mismatch);
+  assert.equal(uncertain.spurOk,null);
+  assert.equal(uncertain.oobOk,null);
+  assert(uncertain.levelNote.includes('経路損失'));
   for(const transfer of [true,false]) {
     rsp.transfer=transfer;
     const coupling = band === '144MHz' ? (transfer ? '音響結合' : '電気的接続') : '';
@@ -84,7 +165,7 @@ async function run(band, fc, model='RSP1B') {
   rsp.transfer=false;
   assert.equal(app.analyze(m).oobOk,null);
 }
-Promise.all([run('144MHz',145e6),run('430MHz',433e6),run('144MHz',145e6,'RTL-SDR'),run('430MHz',433e6,'RSPduo')]).then(()=>console.log('SDR CSV and report checks passed'));
+Promise.all([checkCorrection(),run('144MHz',145e6),run('430MHz',433e6),run('144MHz',145e6,'RTL-SDR'),run('430MHz',433e6,'RSPduo')]).then(()=>console.log('SDR CSV and report checks passed'));
 if (process.argv[2]) {
   const capture = app.parseRsp(fs.readFileSync(process.argv[2], 'utf8'),145e6,40000);
   assert.equal(capture.ref,145e6);

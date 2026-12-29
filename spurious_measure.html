@@ -110,7 +110,7 @@
     <a href="spurious_report.html" target="_blank" rel="noopener">成績書・基本保証の書類を作成</a>
     <button id="quitApp">測定サーバーを終了</button>
   </div>
-  <div class="sub">144MHz帯 / 430MHz帯　FM（帯域外は無変調，スプリアス領域は 1kHz 変調）　帯域外領域・スプリアス領域　<span id="appVer"></span>　<span id="apiStatus"></span></div>
+  <div class="sub">144・430 MHz 帯 FM　帯域外領域は無変調，スプリアス領域は変調信号を選択　<span id="appVer"></span>　<span id="apiStatus"></span></div>
 </header>
 
 <main>
@@ -142,8 +142,8 @@
         <details id="rxSettings">
           <summary>受信設定（校正・帯域外・偏移）</summary>
           <fieldset id="rxFields" class="row">
-            <label id="rtlGainLabel" hidden>RTL-SDR 利得 [dB] <input id="rtlGain" type="number" step="0.1" value="0"></label>
-            <label>基準レベル [dBm] <input id="rspRef" type="number" min="-100" max="20" step="10" value="-30"></label>
+            <label id="rtlGainLabel" hidden>RTL-SDR 利得 [dB] <input id="rtlGain" type="number" min="-10" max="60" step="0.1" value="0"></label>
+            <label>基準レベル（10 dB 刻み）[dBm] <input id="rspRef" type="number" min="-100" max="20" step="10" value="-30"></label>
             <label><input type="checkbox" id="rspManual">利得を手動設定</label>
             <label>LNA state <input id="rspRf" type="number" min="0" max="9" disabled></label>
             <label>IF 利得低減量 [dB] <input id="rspIf" type="number" min="20" max="59" disabled></label>
@@ -157,7 +157,7 @@
       <div id="rspControls">
         <p>CAL OUT で校正する場合は，送信機を外し，ZS405 の CAL OUT と SDR を接続して 30 MHz を出力します．</p>
         <div class="row">
-          <label>校正用ケーブル損失 [dB] <input id="rspCable" type="number" min="0" step="any"></label>
+          <label>校正用ケーブル損失 [dB] <input id="rspCable" type="number" placeholder="損失なしは 0" min="0" step="any"></label>
           <button id="rspCalibrate">CAL OUT で校正</button>
           <label>校正 JSON <input id="rspJson" type="file" accept=".json"></label>
           <a id="saveJson" hidden>校正 JSON を保存</a>
@@ -220,7 +220,7 @@
       <label>変調音の出力先
         <select id="inModSink"><option value="">既定の出力</option></select>
       </label>
-      <label>音量（0〜1）<input id="inModGain" type="number" min="0" max="1" step="0.00001" style="min-width:80px;width:80px"></label>
+      <label>音量（0〜1）<input id="inModGain" type="number" min="0" max="1" step="any" required style="min-width:80px;width:80px"></label>
       <button id="btnModTest">変調音テスト</button>
       <button id="btnDeviation">1 kHz 手動調整（30 秒）</button>
     </div>
@@ -230,7 +230,7 @@
       <div class="row">
         <label>送信周波数<select id="devBand"><option value="144">144 MHz 帯</option><option value="430">430 MHz 帯</option></select></label>
         <label>最大偏移 [Hz]<input id="maxDev" type="number" min="1000" max="5000" value="5000" required></label>
-        <label>音量上限<input id="devCap" type="number" min="0.001" max="1" step="0.001" value="0.2" required></label>
+        <label>音量上限<input id="devCap" type="number" min="0.001" max="1" step="any" value="0.2" required></label>
         <button id="btnAutoDev">自動調整を開始</button>
         <button id="btnMonitor">偏移のみ測定（外部 1 kHz）</button>
       </div>
@@ -249,17 +249,17 @@
       <label>機種名（例：DM36）<input id="inModel" type="text" placeholder="DM36"></label>
       <label>シリアル番号（SN）<input id="inSn" type="text"></label>
       <label>測定者<input id="inOperator" type="text"></label>
-      <label>空中線電力 [W]（50W以下）<input id="inPower" type="number" min="0.01" max="50" step="0.01" value="5"></label>
+      <label>空中線電力 [W]（判定表の上限 50 W）<input id="inPower" type="number" min="0" max="50" step="any" required value="5"></label>
       <label>外付けアッテネータ [dB]
-        <select id="inAtt"><option value="30">30</option><option value="40" selected>40</option><option value="50">50</option><option value="60">60</option></select>
+        <input id="inAtt" type="number" min="0" step="any" value="40" required>
       </label>
-      <label>ケーブル損失 [dB]<input id="inCable" type="number" min="0" max="10" step="0.1" value="0"></label>
+      <label>ケーブル損失 [dB]<input id="inCable" type="number" min="0" step="any" value="0" required></label>
     </div>
     <div class="optcol" style="margin-top:10px" id="optRow"></div>
     <div class="muted" style="margin-top:4px">RBW を区間の途中で変える方式（搬送波付近・高調波・1GHz超 300kHz）が規定上認められるかは未確認です．どの方式で測ったかは CSV に記録します．</div>
     <div class="row" style="margin-top:10px">
-      <label>144MHz帯 送信周波数 [MHz]<input id="inFc144" type="number" step="0.001"></label>
-      <label>430MHz帯 送信周波数 [MHz]<input id="inFc430" type="number" step="0.001"></label>
+      <label>144MHz帯 送信周波数 [MHz]<input id="inFc144" type="number" step="0.000001" required></label>
+      <label>430MHz帯 送信周波数 [MHz]<input id="inFc430" type="number" step="0.000001" required></label>
       <span id="folderStatus" class="status warn">読み込み中</span>
     </div>
     <div id="safetyMsg" style="margin-top:10px"></div>
@@ -337,10 +337,10 @@
     <div class="row" style="margin-top:8px">
       <span class="muted">電力計の読み（成績書に記載・判定には使わない）</span>
       <label class="radio"><input type="checkbox" id="chkMeterUsed" checked>通過形電力計を使用した</label>
-      <label>V（144MHz帯）電力 [W]<input id="inMeterW144" type="number" min="0" step="0.1" style="min-width:90px;width:90px"></label>
-      <label>V SWR<input id="inSwr144" type="number" min="1" step="0.01" style="min-width:80px;width:80px"></label>
-      <label>U（430MHz帯）電力 [W]<input id="inMeterW430" type="number" min="0" step="0.1" style="min-width:90px;width:90px"></label>
-      <label>U SWR<input id="inSwr430" type="number" min="1" step="0.01" style="min-width:80px;width:80px"></label>
+      <label>V（144MHz帯）電力 [W]<input id="inMeterW144" type="number" min="0" step="any" style="min-width:90px;width:90px"></label>
+      <label>V SWR<input id="inSwr144" type="number" min="1" step="any" style="min-width:80px;width:80px"></label>
+      <label>U（430MHz帯）電力 [W]<input id="inMeterW430" type="number" min="0" step="any" style="min-width:90px;width:90px"></label>
+      <label>U SWR<input id="inSwr430" type="number" min="1" step="any" style="min-width:80px;width:80px"></label>
     </div>
     <div class="row" style="margin-top:8px">
       <label>成績書に載せる帯域外<select id="selOobReport"><option value="auto" selected>自動（結果の良い方を載せる）</option><option value="all">測った帯域をすべて載せる</option><option value="144MHz">144MHz帯だけ載せる（430MHz帯は省略）</option><option value="430MHz">430MHz帯だけ載せる（144MHz帯は省略）</option></select></label>
@@ -969,7 +969,7 @@ function median(arr) {
 
 function analyze(m) {
   const p = m.preset || PRESETS[m.band];
-  const corr = m.attDb + m.cableDb;
+  const corr = pathLoss(m);
   const warnings = [];
   const oob = m.oobData.map((r) => ({ ...r, c: r.v + corr }));
   const spur = m.spurData.map((r) => ({ ...r, c: r.v + corr }));
@@ -995,7 +995,7 @@ function analyze(m) {
   carrier.c1k = c1k ? c1k.c : NaN; carrier.c10 = c10 ? c10.c : NaN;
   // 送信の有無・電力の確認には，細かい画面の最大値（carrierTx）を使う．スプリアスの dBc の基準は全域画面の搬送波（spurWideOnly）
   const carrierTx = carrier;
-  const wideOnly = !!(CONFIG.analysis.spurWideOnly && spur.length);
+  const wideOnly = !!(spur.length && (CONFIG.analysis.spurWideOnly || !(near.length || harm.length)));
   if (wideOnly) {
     let cw = null;
     for (const r of spur) {
@@ -1019,7 +1019,7 @@ function analyze(m) {
   // 表示値は入力端子のレベル（内蔵ATT を入れても変わらないことを実機で確認）．内蔵ATT 後の値も併記する
   if (carrierTx.v > CONFIG.safety.inputWarnDbm) warnings.push(`tinySA 入力端子 ${carrierTx.v.toFixed(1)}dBm（内蔵ATT ${m.intAtt}dB 後 ${(carrierTx.v - m.intAtt).toFixed(1)}dBm）が注意レベル ${CONFIG.safety.inputWarnDbm}dBm（絶対最大 ${CONFIG.safety.absMaxInputDbm}dBm）を超えています`);
   const pwrDiff = carrierTx.c - wToDbm(m.powerW);
-  if (Math.abs(pwrDiff) > 3) warnings.push(`補正後の搬送波レベルが入力した空中線電力と ${pwrDiff.toFixed(1)}dB 異なります（ATT・ケーブル損失の確認）`);
+  if (Math.abs(pwrDiff) > 3) warnings.push(`補正後の搬送波電力と入力した空中線電力の差は ${pwrDiff.toFixed(1)} dB です．外付け ATT とケーブル損失を確認してください`);
 
   // 帯域外領域：BN/2 ≤ |f−fc| ≤ 2.5BN
   const lo = p.bnHz / 2, hi = p.bnHz * 2.5;
@@ -1033,7 +1033,7 @@ function analyze(m) {
   const ex = p.spur.excludeHalfWidthHz;
   // 広い掃引の除外幅は区間ごと．別掃引オフ時は 2.5BN＋倍数×RBW（RBW のフィルタを通した搬送波そのものを外す）
   // 全域画面だけで判定するときは，搬送波付近の画面に任せず，別掃引オフと同じ除外幅（2.5BN＋倍数×RBW）
-  const exByRange = p.spur.ranges.map((rg) => p.near && !wideOnly ? Math.max(ex, p.near.halfSpanHz) : ex + CONFIG.analysis.wideExcludeRbwMult * rg.rbwKHz * 1000);
+  const exByRange = p.spur.ranges.map((rg) => p.near && !wideOnly && near.length ? Math.max(ex, p.near.halfSpanHz) : ex + CONFIG.analysis.wideExcludeRbwMult * rg.rbwKHz * 1000);
   const fcRange = p.spur.ranges.findIndex((rg) => fc >= rg.startHz && fc <= rg.stopHz);
   const exWide = fcRange >= 0 ? exByRange[fcRange] : Math.max(...exByRange);
   const wideOk = (r) => Math.abs(r.f - fc) > exByRange[r.range];
@@ -1085,7 +1085,7 @@ function analyze(m) {
   const cls = limitClass(m.powerW);
   const res = {
     corr, carrier, fc, oobPeak, spurPeak, nearPeak, noise, top, cls, warnings, exWide, exByRange, harmTable: [],
-    floorRanges: [],   // 測定器の下限で判定不可にした範囲（総合判定には入れない）
+    floorRanges: [],   // 測定器の下限で判定不可にした範囲
     carrierOob,
     carrierTx, wideOnly,
     oobDbc: oobPeak ? oobPeak.c - carrierOob.c : NaN,
@@ -1139,6 +1139,11 @@ function analyze(m) {
       for (let i = 0; i < rows.length; i++) {
         const r = rows[i];
         if (!inDomain(r)) { r.st = r.skip || ''; continue; }
+        if (CONFIG.baseline.floorRule && r.bv !== null && isFinite(limAt) && r.bv + corr >= limAt) {
+          // 測定器の下限（ベースラインの包絡線）が基準値以上 → 測れていないので判定不可
+          r.st = 'unk_floor'; nFloor++; flMin = Math.min(flMin, r.f); flMax = Math.max(flMax, r.f);
+          continue;
+        }
         if (judge(rule, r.c, r.c - refC)) { r.st = 'pass'; continue; }
         const amb = ambientAt(r.f);
         if (amb) {
@@ -1156,14 +1161,11 @@ function analyze(m) {
           if (!h || dbc > h.dbc) knownHits.set(ka.id, { k: ka, f: r.f, dbc });
           continue;
         }
-        // ピンポイント再スキャンで再現しなかった点は，ベースラインによる判定不可より優先して見なし合格
+        // 測定器の下限を確認した後，再掃引で再現しなかった点を区別する．
         const sn0 = typeof setName === 'function' ? setName(r) : setName;
         const pin0 = pinMap.has(`${sn0}:${r.f}`) ? isNarrow(i) : undefined;
         if (pin0 === 'norepro') { r.st = 'pass_norepro'; nNorepro++; continue; }
-        if (CONFIG.baseline.floorRule && r.bv !== null && isFinite(limAt) && r.bv + corr >= limAt) {
-          // 測定器の下限（ベースラインの包絡線）が基準値以上 → 測れていないので判定不可
-          r.st = 'unk_floor'; nFloor++; flMin = Math.min(flMin, r.f); flMax = Math.max(flMax, r.f);
-        } else if (r.bv !== null && r.v <= r.bv + CONFIG.baseline.marginDb) {
+        if (r.bv !== null && r.v <= r.bv + CONFIG.baseline.marginDb) {
           r.st = 'unk'; nUnk++; unkMin = Math.min(unkMin, r.f); unkMax = Math.max(unkMax, r.f);
         } else if ((nk = (pin0 !== undefined ? pin0 : isNarrow(i))) === 'norepro') {
           r.st = 'pass_norepro'; nNorepro++;
@@ -1199,9 +1201,8 @@ function analyze(m) {
       // 全域画面だけで判定するときは，搬送波付近・高調波・拡大画面は判定しない（point_status は空欄．参考データ）
       const okN = near.length && !wideOnly ? classify(near, cls.spur, nearOk, '搬送波付近', p.near ? p.near.rbwKHz * 1000 : 0, 'near') : true;
       const okH = harm.length && !wideOnly ? classify(harm, cls.spur, () => true, '高調波') : true;
-      // 拡大画面の点も判定に入れる（広い画面と同じ除外幅．RBW より細い単点の判定は搬送波付近の画面と同じ）
-      const okZ = zoom.length && !wideOnly ? classify(zoom, cls.spur, wideOk, '拡大画面', m.zoomRbwHz || 0, 'zoom') : true;
-      res.spurOk = comb(okW, okN, okH, okZ);
+      // 拡大画面は同じ周波数点のベースラインがないため，参考記録に限る．
+      res.spurOk = comb(okW, okN, okH);
       // 高調波ごとのピークと判定
       for (const n of wideOnly ? [] : [...new Set(harm.map((r) => r.n))]) {   // 判定しないときは表を作らない
         const rows = harm.filter((r) => r.n === n);
@@ -1234,7 +1235,6 @@ function analyze(m) {
     // 搬送波付近に超過（fail）があるときだけ，その最大点を代表にする（判定欄と食い違わないように）
     {
       const nearFail = pk(near, (r) => r.st === 'fail');
-      // 拡大画面の点も含めた最大（拡大画面は代表点を中心に撮るので，ふつうは拡大画面の点が代表になる）
       res.reportSpurPeak = wideOnly ? (pk(spur, judged) || res.spurPeak) : (nearFail || pk([...spur, ...harm, ...zoom], judged) || res.spurPeak);   // 全域画面の最大点
     }
     res.oobDbc = res.oobPeak ? res.oobPeak.c - carrierOob.c : NaN;
@@ -1289,6 +1289,23 @@ function analyze(m) {
       res.oobOk = !res.invalid && cls?.oob.dbc !== undefined && res.oobDbc > cls.oob.dbc ? false : null;
       warnings.push('SDR：相対値のみのため，dBc の基準を超えた場合を除き，判定は「判定不可」です．');
     }
+  }
+  // 経路損失の誤入力で絶対電力が過小になった場合に「基準内」としない．
+  if (cls && !res.invalid) {
+    const notes = [];
+    for (const [key, rule, ref, label] of [
+      ['spurOk', cls.spur, carrierTx, 'スプリアス'],
+      ['oobOk', cls.oob, res.carrierOob, '帯域外']
+    ]) {
+      if (res[key] !== true || rule.mode === 'dbc' || !ref) continue;
+      const diff = ref.c - wToDbm(m.powerW);
+      if (Math.abs(diff) > 3) {
+        res[key] = null;
+        notes.push(label + '：搬送波電力と入力した空中線電力の差 ' + diff.toFixed(1) + ' dB．経路損失と出力を確認してください');
+      }
+    }
+    res.levelNote = notes.join('／');
+    if (res.levelNote) warnings.push(res.levelNote);
   }
   res.oob = oob; res.spur = spur; res.near = near; res.harm = harm; res.zoom = zoom;
   return res;
@@ -1352,7 +1369,7 @@ function buildCsv(m, a, name) {
     ['external_att_dB', m.attDb],
     ['cable_loss_dB', m.cableDb],
     ['cable_loss_note', m.cableDb ? '' : CONFIG.report.cableOmittedText],
-    ['level_correction_dB', m.attDb + m.cableDb],
+    ['level_correction_dB', pathLoss(m)],
     ['device_version', m.deviceVersion.replace(/\r?\n/g, ' / ')],
     ['device_model', m.saModel || ''],
     ['device_info', (m.deviceInfo || '').split(/\r?\n/).slice(0, 1).join('')],
@@ -1413,6 +1430,7 @@ function buildCsv(m, a, name) {
   const unkPk = (r, ref = a.carrier) => r ? `${r.f} Hz ${r.c.toFixed(2)} dBm ${(r.c - ref.c).toFixed(2)} dBc ${r.st}` : '';
   const oobRef = a.carrierOob || a.carrier;   // 帯域外の dBc の基準
   const res = [
+    ['level_check_note', a.levelNote || ''],
     ['measurement_valid', a.invalid ? 'NO: ' + a.invalid : 'YES'],
     ['pre_carrier_check', m.preCheck ? m.preCheck.text : ''],
     ['post_carrier_check', m.postCheck ? m.postCheck.text : ''],
@@ -1422,7 +1440,7 @@ function buildCsv(m, a, name) {
     ['carrier_level_corrected_dBm', a.carrier.c.toFixed(2)],
     ['carrier_ref_source', a.carrier.src || ''],
     ['carrier_tx_check_corrected_dBm', fmt(a.carrierTx ? a.carrierTx.c : NaN)],   // 送信の確認・電力の確認に使った搬送波（細かい画面の最大）
-    ['spur_judgement_basis', a.wideOnly ? '全域画面のみ（同じ画面の搬送波が基準．搬送波付近・拡大画面・高調波は判定に使わない）' : '全画面（v0.7.1 までと同じ）'],
+    ['spur_judgement_basis', a.wideOnly ? '全域画面のみ（同じ画面の搬送波が基準．搬送波付近・拡大画面・高調波は判定に使わない）' : '広域と追加掃引（搬送波付近・高調波）．拡大画面は参考'],
     ['carrier_level_oob_rbw_corrected_dBm', fmt(a.carrier.c1k)],   // 列名を変更（旧 carrier_level_rbw1k_corrected_dBm．帯域外の画面の RBW は oob_rbw_kHz）
     ['oob_carrier_ref_corrected_dBm', a.oobPeak || a.carrierOob ? oobRef.c.toFixed(2) : ''],   // 帯域外の dBc の基準
     ['oob_carrier_ref_freq_Hz', m.rsp ? m.rsp.ref : a.carrierOob ? oobRef.f : ''],
@@ -1781,49 +1799,64 @@ function updateButtons() {
   $('btnReport').disabled = busy || !results.length;
 }
 
+function readFrequency(band) {
+  const input = $(band === '144MHz' ? 'inFc144' : 'inFc430');
+  const p = PRESETS[band], mhz = input.valueAsNumber;
+  return input.checkValidity() && mhz >= p.bandMinMHz && mhz <= p.bandMaxMHz ? Math.round(mhz * 1e6) : null;
+}
+
+function frequencyError(band) {
+  const p = PRESETS[band];
+  return p.label + 'の送信周波数は ' + p.bandMinMHz + '〜' + p.bandMaxMHz + ' MHz の範囲で 1 Hz 単位で入力してください';
+}
+
+function readPath() {
+  const powerW = $('inPower').valueAsNumber, attDb = $('inAtt').valueAsNumber, cableDb = $('inCable').valueAsNumber;
+  const max = CONFIG.safety.maxPowerW;
+  if (!(powerW > 0 && powerW <= max)) return { error: '空中線電力には正の値を入力してください．判定表の上限は ' + max + ' W です' };
+  if (!Number.isFinite(attDb) || attDb < 0) return { error: '外付けアッテネータの減衰量を 0 dB 以上で入力してください' };
+  if (!Number.isFinite(cableDb) || cableDb < 0) return { error: 'ケーブル損失を 0 dB 以上で入力してください' };
+  if (!Number.isFinite(attDb + cableDb)) return { error: '経路の総損失を確認してください' };
+  return { powerW, attDb, cableDb };
+}
+
 function readInputs(band) {
   const model = $('inModel').value.trim();
   const sn = $('inSn').value.trim();
   const operator = $('inOperator').value.trim();   // 空欄でも測定できる（成績書を作るときに注意を出す）
-  const powerW = Number($('inPower').value);
-  const attDb = Number($('inAtt').value);
-  const cableDb = Number($('inCable').value);
-  const fcMHz = Number(band === '144MHz' ? $('inFc144').value : $('inFc430').value);
-  const p = PRESETS[band];
+  const { powerW, attDb, cableDb, error } = readPath();
+  const fcNominalHz = readFrequency(band);
   const errs = [];
   if (!model) errs.push('機種名を入力してください');
   if (!sn) errs.push('シリアル番号を入力してください');
-  if (!(powerW > 0) || powerW > CONFIG.safety.maxPowerW) errs.push(`空中線電力は 0 より大きく ${CONFIG.safety.maxPowerW}W 以下で入力してください`);
-  if (!(cableDb >= 0)) errs.push('ケーブル損失を確認してください');
-  if (powerW > 0 && powerW <= CONFIG.safety.maxPowerW && cableDb >= 0 && !safetyCheck()) errs.push(`tinySA の入力が絶対最大 ${CONFIG.safety.absMaxInputDbm}dBm を超えます．外付けATT を大きくしてください（10W を超える無線機は 50/60dB）`);   // RF版DM32・DM36 以外も止める
-  if (!(fcMHz >= p.bandMinMHz && fcMHz <= p.bandMaxMHz)) errs.push(`${p.label}の送信周波数は ${p.bandMinMHz}〜${p.bandMaxMHz}MHz で入力してください`);
+  if (error) errs.push(error);
+  else if (!safetyCheck()) errs.push('tinySA の入力が上限に達します．減衰量と送信電力を確認してください');
+  if (!fcNominalHz) errs.push(frequencyError(band));
   const intAtt = readIntAtt();
   if (intAtt.err) errs.push(intAtt.err);
-  return { model, sn, operator, powerW, attDb, cableDb, fcNominalHz: Math.round(fcMHz * 1e6), intAtt: intAtt.v, opts: readOpts(), errs };
+  return { model, sn, operator, powerW, attDb, cableDb, fcNominalHz, intAtt: intAtt.v, opts: readOpts(), errs };
 }
 
 // 内蔵アッテネータの入力値（整数 CONFIG.internalAttenuateMin〜Max）
 function readIntAtt() {
-  const v = Number($('inIntAtt').value);
+  const v = $('inIntAtt').valueAsNumber;
   const lo = CONFIG.internalAttenuateMin, hi = CONFIG.internalAttenuateMax;
   if (!Number.isInteger(v) || v < lo || v > hi) return { v, err: `内蔵アッテネータは ${lo}〜${hi}dB の整数で入力してください` };
   return { v, err: '' };
 }
 
 function safetyCheck() {
-  const powerW = Number($('inPower').value);
-  const att = Number($('inAtt').value);
-  const cable = Number($('inCable').value) || 0;
+  const {powerW, attDb: att, cableDb: cable, error} = readPath();
   const box = $('safetyMsg');
-  if (!(powerW > 0)) { box.innerHTML = ''; return true; }
-  const inDbm = wToDbm(powerW) - att - cable;
-  const s = `送信 ${wToDbm(powerW).toFixed(1)}dBm − ATT ${att}dB − ケーブル ${cable}dB → tinySA 入力 約 ${inDbm.toFixed(1)}dBm`;
-  if (inDbm > CONFIG.safety.absMaxInputDbm) {
-    box.innerHTML = `<span class="status ng">危険：${s}（絶対最大 ${CONFIG.safety.absMaxInputDbm}dBm 超過．測定できません）</span>`;
+  if (error) { box.textContent = error; return false; }
+  const inDbm = wToDbm(powerW) - pathLoss({ attDb: att, cableDb: cable });
+  const s = `送信出力 ${wToDbm(powerW).toFixed(1)} dBm − 外付け ATT ${att} dB − ケーブル損失 ${cable} dB → tinySA 入力 約 ${inDbm.toFixed(1)} dBm`;
+  if (inDbm >= CONFIG.safety.absMaxInputDbm) {
+    box.innerHTML = `<span class="status ng">危険：${s}．入力が上限（${CONFIG.safety.absMaxInputDbm} dBm）以上です．送信しないでください．</span>`;
     return false;
   }
-  if (inDbm > CONFIG.safety.inputWarnDbm) {
-    box.innerHTML = `<span class="status warn">注意：${s}（注意レベル ${CONFIG.safety.inputWarnDbm}dBm 超過，絶対最大 ${CONFIG.safety.absMaxInputDbm}dBm）</span>`;
+  if (inDbm > CONFIG.safety.inputWarnDbm || cable > 10) {
+    box.innerHTML = `<span class="status warn">注意：${s}（${cable > 10 ? "ケーブル損失が 10 dB を超えています．入力値を確認してください．" : ""}注意レベル ${CONFIG.safety.inputWarnDbm} dBm，入力上限 ${CONFIG.safety.absMaxInputDbm} dBm）</span>`;
   } else {
     box.innerHTML = `<span class="status ok">${s}</span>`;
   }
@@ -2229,7 +2262,8 @@ const modTone = {
     const ctx = new AC();
     try {
       const sink = $('inModSink').value;
-      if (sink && ctx.setSinkId) await ctx.setSinkId(sink);
+      if (sink && !ctx.setSinkId) throw new Error('このブラウザでは変調音の出力先を切り替えられません');
+      if (sink) await ctx.setSinkId(sink);
       if (ctx.state === 'suspended') await ctx.resume();
       const gain = ctx.createGain(); gain.gain.value = volume; gain.connect(ctx.destination);
       if (kind === 'g227') {
@@ -2258,12 +2292,12 @@ const modTone = {
         noise.connect(iir).connect(fir).connect(normalized).connect(gain);
         this.nodes = [noise, iir, fir, normalized];
         this.ctx = ctx;
-        return { kind, gain: this.gain(), sink: this.sinkLabel() };
+        return { kind, gain: volume, sink: this.sinkLabel() };
       }
       const osc = ctx.createOscillator(); osc.type = 'sine'; osc.frequency.value = CONFIG.modulation.toneHz; osc.connect(gain);
       osc.start();
       this.ctx = ctx; this.osc = osc; this.level = gain.gain;
-      return { toneHz: CONFIG.modulation.toneHz, kind: 'sine', gain: this.gain(), sink: this.sinkLabel() };
+      return { toneHz: CONFIG.modulation.toneHz, kind: 'sine', gain: volume, sink: this.sinkLabel() };
     } catch (e) {
       await ctx.close();
       throw e;
@@ -2316,11 +2350,11 @@ async function autoDeviation(save, monitor = false) {
   if (modTone.cancelAuto) return modTone.cancelAuto();
   if (busy || ptt.on) return;
   const band = $('devBand').value;
-  const fc = Math.round(Number($('inFc' + band).value) * 1e6);
+  const fc = $('inFc' + band).checkValidity() ? Math.round(Number($('inFc' + band).value) * 1e6) : NaN;
   const max = Number($('maxDev').value), cap = Number($('devCap').value);
   const preset = PRESETS[band + 'MHz'];
   if (!(fc >= preset.bandMinMHz * 1e6 && fc <= preset.bandMaxMHz * 1e6 &&
-        max >= 1000 && max <= 5000 && (monitor || (cap >= .001 && cap <= 1)))) {
+        Number.isInteger(max) && max >= 1000 && max <= 5000 && (monitor || (cap >= .001 && cap <= 1)))) {
     status.textContent = '送信周波数，最大偏移，音量上限を確認してください．';
     return;
   }
@@ -2534,7 +2568,7 @@ function pinVerdict(pp, rule, carrierC, corr) {
 function pinpointCandidates(p, inp, oobData, nearData, spurData, band, preCheck) {
   const cls = limitClass(inp.powerW);
   if (!cls) return [];
-  const corr = inp.attDb + inp.cableDb;
+  const corr = pathLoss(inp);
   let cc = -Infinity, cf = inp.fcNominalHz;
   for (const r of [...oobData, ...nearData]) if (Math.abs(r.f - inp.fcNominalHz) <= p.bnHz / 2 && r.v + corr > cc) { cc = r.v + corr; cf = r.f; }
   // 解析と同じく，送信の確認（RBW 10kHz）の値も搬送波の基準に含める（基準が低いと余計な点まで測り直すため）
@@ -2544,7 +2578,7 @@ function pinpointCandidates(p, inp, oobData, nearData, spurData, band, preCheck)
   for (const r of oobData) if (Math.abs(r.f - inp.fcNominalHz) <= p.bnHz / 2 && r.v + corr > ccOob) ccOob = r.v + corr;
   if (!CONFIG.analysis.oobRefSameScreen || !isFinite(ccOob)) ccOob = cc;
   // 全域画面だけで判定するときは，スプリアスの基準を解析と同じく全域画面の搬送波にする
-  const wideOnly = !!(CONFIG.analysis.spurWideOnly && spurData && spurData.length);
+  const wideOnly = !!(spurData?.length && (CONFIG.analysis.spurWideOnly || !(nearData?.length || p.harm)));
   if (wideOnly) {
     let cw = -Infinity;
     for (const r of spurData) { const rg = p.spur.ranges[r.range] || p.spur.ranges[0]; if (Math.abs(r.f - inp.fcNominalHz) <= Math.max(p.bnHz / 2, rg.rbwKHz * 1000) && r.v + corr > cw) cw = r.v + corr; }
@@ -2613,7 +2647,7 @@ async function runPinpoint(cands, onStep, onOob = null) {
 // 送信の確認．fc±halfSpan を短く掃引し，ピークが fc±BN/2 以内で，補正後が「入力した電力 − minBelowPowerDb」以上なら OK
 async function carrierCheck(p, inp, tries, label) {
   const cc = CONFIG.carrierCheck;
-  const corr = inp.attDb + inp.cableDb;
+  const corr = pathLoss(inp);
   const minC = wToDbm(inp.powerW) - cc.minBelowPowerDb;
   await dev.setAttenuate(inp.intAtt);
   await dev.setRbw(cc.rbwKHz);
@@ -2625,6 +2659,7 @@ async function carrierCheck(p, inp, tries, label) {
     for (const r of rows) if (!pk || r.v > pk.v) pk = r;
     const c = pk ? pk.v + corr : -Infinity;
     const df = pk ? pk.f - inp.fcNominalHz : NaN;
+    if (pk && pk.v >= CONFIG.safety.absMaxInputDbm) throw new Error('tinySA 入力 ' + pk.v.toFixed(2) + ' dBm が上限以上です．直ちに送信を止めてください');
     const ok = !!pk && Math.abs(df) <= p.bnHz / 2 && c >= minC;
     const med = rows.length ? median(rows.map((r) => r.v)) : NaN;   // 搬送波が「見えるが低い」かの目安
     last = { ok, tries: t, f: pk ? pk.f : NaN, v: pk ? pk.v : NaN, vRaw: pk ? pk.vRaw : '', c, minC, inBand: !!pk && Math.abs(df) <= p.bnHz / 2, aboveMedDb: pk ? pk.v - med : NaN, text: `${label} ${t}/${tries}: ${pk ? `${(pk.f / 1e6).toFixed(4)}MHz ${c.toFixed(1)}dBm` : 'データなし'}（基準 ${minC.toFixed(1)}dBm 以上・fc±${p.bnHz / 2000}kHz 以内）${ok ? ' OK' : ' NG'}` };
@@ -2649,12 +2684,25 @@ async function setSpur(mode) {
 async function applyExtGain(corrDb, refDbm) {
   extGainEff = 0;
   const cfg = CONFIG.extGain;
-  if (!cfg.enabled || !(corrDb > 0)) return { applied: false, db: 0, text: cfg.enabled ? 'OFF（補正値 0dB）' : 'OFF（CONFIG.extGain.enabled=false）' };
+  if (cfg.enabled && (corrDb <= cfg.tolDb || corrDb > 100)) {
+    // 雑音変動の許容幅以下，または ext_gain の範囲（±100 dB）外なら本体では補正しない．
+    await dev.send(fill(CONFIG.commands.extGain, { db: 0 }));
+    return { applied: false, db: 0, text: '本体の外部利得は 0 dB．アプリで補正' };
+  }
+  if (!cfg.enabled) return { applied: false, db: 0, text: 'OFF（CONFIG.extGain.enabled=false）' };
   const g = -corrDb, c = cfg.check;
   await dev.setRbw(c.rbwKHz);
   await dev.send(fill(CONFIG.commands.extGain, { db: 0 }));
   const m0 = median((await dev.scan(c.startHz, c.stopHz, c.points)).map((r) => r.v));
   await dev.send(fill(CONFIG.commands.extGain, { db: g }));
+  if (!Number.isInteger(g)) {
+    // 雑音の差だけでは，本体が小数部を丸めたかどうかを検出できない．
+    const readback = (await dev.send('ext_gain')).trim().replace(/\s*dB$/i, '');
+    if (Number(readback) !== g) {
+      await dev.send(fill(CONFIG.commands.extGain, { db: 0 }));
+      return { applied: false, db: 0, text: 'tinySA の外部利得が入力値と小数部まで一致することを確認できないため，アプリで補正' };
+    }
+  }
   const m1 = median((await dev.scan(c.startHz, c.stopHz, c.points)).map((r) => r.v));
   const d = m1 - m0;
   if (isFinite(d) && Math.abs(d + g) <= cfg.tolDb) {
@@ -2733,7 +2781,7 @@ async function runScans(p, fcHz, onStep, intAtt) {
     await dev.setRbw(p.harm.rbwKHz);
     for (const n of p.harm.ns) {
       checkAbort();
-      onStep(`高調波 ${n}倍 掃引中（${(n * fcHz / 1e6).toFixed(3)}MHz ±${p.harm.halfSpanHz / 1e3}kHz，RBW ${p.harm.rbwKHz}kHz）`);
+      onStep(`高調波 ${n}倍 掃引中（${formatMHz(n * fcHz)}MHz ±${p.harm.halfSpanHz / 1e3}kHz，RBW ${p.harm.rbwKHz}kHz）`);
       for (const row of await dev.scan(n * fcHz - p.harm.halfSpanHz, n * fcHz + p.harm.halfSpanHz, p.harm.points)) harmData.push({ ...row, n });
     }
   }
@@ -2948,7 +2996,10 @@ function checkDeviceRange(p) {
 const baselines = {};
 
 async function baselineMeasure(band) {
-  const fcHz = Math.round(Number(band === '144MHz' ? $('inFc144').value : $('inFc430').value) * 1e6) || Math.round(PRESETS[band].fcDefaultMHz * 1e6);
+  const fcHz = readFrequency(band);
+  if (!fcHz) return alertBox(frequencyError(band));
+  const path = readPath();
+  if (path.error) return alertBox(path.error);
   const p = effectivePreset(band, readOpts(), fcHz);
   const intAtt = readIntAtt();
   if (intAtt.err) { alertBox(intAtt.err); return; }
@@ -2960,7 +3011,7 @@ async function baselineMeasure(band) {
     if (ptt.on) await ptt.release();
     setGuide(`ベースライン測定中（${p.label}）：無線機は送信しないでください．`, 'warn');
     // 測定と同じく ext_gain を設定（データは入力端子の値に戻して使うので，ベースラインの値は ext_gain によらない）
-    const blExt = await applyExtGain(Number($('inAtt').value) + Number($('inCable').value), refLevelFor(Number($('inPower').value) || 5));
+    const blExt = await applyExtGain(pathLoss(path), refLevelFor(path.powerW));
     const at = new Date();
     const N = Math.max(1, CONFIG.baseline.sweeps);
     const total = scanStepCount(p) * N;
@@ -3155,7 +3206,8 @@ function baselineState(band) {
   if (!bl) return { cls: 'none', text: 'ベースライン 無し', title: '測定はできます．基準を超えた点は，測定器起因かどうかを区別せずに判定します' };
   const when = isoLocal(bl.at).replace('T', ' ').slice(5, 16);
   const ia = readIntAtt();
-  const fcHz = Math.round(Number(band === '144MHz' ? $('inFc144').value : $('inFc430').value) * 1e6) || Math.round(PRESETS[band].fcDefaultMHz * 1e6);
+  const fcHz = readFrequency(band);
+  if (!fcHz) return { cls: 'ng', text: frequencyError(band) };
   const p = effectivePreset(band, readOpts(), fcHz);
   const want = ia.err ? '' : condSig(p, ia.v);
   if (bl.sig !== want) {
@@ -3163,7 +3215,7 @@ function baselineState(band) {
     const diff = [...new Set([...Object.keys(a), ...Object.keys(w)])].filter((k) => a[k] !== w[k]).map((k) => `${BL_SIG_NAMES[k] || k} ${a[k] ?? '-'}→${w[k] ?? '-'}`);
     return { cls: 'ng', text: `ベースライン 有り（${when}）・条件が違うため使いません（${diff.join('，') || '不明'}）`, title: `違い：${diff.join('，') || '不明'}．今の条件で取り直してください` };
   }
-  if (p.screen && bl.fcHz !== fcHz) return { cls: 'ng', text: `ベースライン 有り（${when}）・送信周波数が違うため使いません`, title: `ベースライン ${(bl.fcHz / 1e6).toFixed(3)}MHz，今 ${(fcHz / 1e6).toFixed(3)}MHz` };
+  if (p.screen && bl.fcHz !== fcHz) return { cls: 'ng', text: `ベースライン（${when}）は送信周波数が異なるため適用しません`, title: `ベースライン ${formatMHz(bl.fcHz)} MHz，現在の設定 ${formatMHz(fcHz)} MHz` };
   const days = (Date.now() - bl.at) / 86400000;
   if (days > CONFIG.baseline.maxAgeDays) return { cls: 'warn', text: `ベースライン 有り（${when}，${Math.floor(days)}日前・取り直し推奨）`, title: bl.file || '' };
   return { cls: 'ok', text: `ベースライン 有り（${when}）`, title: bl.file || '今回取ったベースライン' };
@@ -3190,7 +3242,8 @@ function scheduleBaselineRefresh() {
     const ia = readIntAtt();
     if (!busy && !ia.err) {
       for (const band of Object.keys(PRESETS)) {
-        const fcHz = Math.round(Number(band === '144MHz' ? $('inFc144').value : $('inFc430').value) * 1e6) || Math.round(PRESETS[band].fcDefaultMHz * 1e6);
+        const fcHz = readFrequency(band);
+        if (!fcHz) continue;
         try { await ensureBaseline(band, effectivePreset(band, readOpts(), fcHz), ia.v); } catch (e) { log('ベースライン読み込みエラー: ' + e.message); }
       }
     }
@@ -3398,7 +3451,7 @@ function parseRsp(text, fc, bn) {
   if (meta.cal_source === 'API_gain') {
     directDbm = Number(meta.carrier_tx_dbm);
     const calculated = carrier.dbfs + 10 * Math.log10(22.5) - meta.gain_db + Number(meta.path_loss_db);
-    if (meta.delta_source !== 'api' || !Number(meta.gain_db) || !meta.path_loss_db?.trim() ||
+    if (meta.delta_source !== 'api' || !meta.gain_db?.trim() || !Number.isFinite(Number(meta.gain_db)) || !meta.path_loss_db?.trim() ||
         Number(meta.path_loss_db) < 0 || !meta.carrier_tx_dbm?.trim() || !(Math.abs(directDbm - calculated) <= 0.006))
       throw new Error('SDR の API 利得換算が不正です');
   } else if ('cal_source' in meta || 'carrier_tx_dbm' in meta) {
@@ -3424,6 +3477,9 @@ async function measure(band, lpf) {
   if (pttMode !== 'manual' && !aioc) inp.errs.push('AIOC に接続してください（自動PTT）');
   if (aioc && !(await ensureAiocBaud(rm))) inp.errs.push('AIOC の速度を切り替えられませんでした．AIOC に接続し直してください');   // 速度が違えば自動でつなぎ直す
   if (inp.errs.length) { alertBox(inp.errs.join('\n')); return; }
+  if (inp.cableDb > 10 && !confirm('ケーブル損失は ' + inp.cableDb + ' dB です．外付け ATT の減衰量を含めていませんか？　ケーブルだけの損失なら「OK」を押してください．')) return;
+  if (modEnabled() && !inp.opts.screen) return alertBox('変調するには画面方式を選択してください．無変調で測る場合は「スプリアス領域を変調する」をオフにしてください');
+  if (modEnabled() && !($('inModGain').valueAsNumber > 0 && $('inModGain').valueAsNumber <= 1)) return alertBox('変調音の音量には 0 を超える値を入力してください．上限は 1 です');
   const restLeft = Math.ceil((restUntil - Date.now()) / 1000);
   if (restLeft > 0) { alertBox(`送信後の休止中です．あと ${restLeft} 秒お待ちください．`); return; }
   const p = effectivePreset(band, inp.opts, inp.fcNominalHz);
@@ -3440,8 +3496,7 @@ async function measure(band, lpf) {
   // スプリアス領域の変調（画面方式のときだけ）．mod.on は実際に音を出せたら true
   const modWanted = modEnabled();
   const mod = { wanted: modWanted && p.screen, on: false, toneHz: CONFIG.modulation.toneHz, source: $('modSource').value, gain: NaN, sink: '', startedBefore: '', note: '' };
-  if (modWanted && !p.screen) { mod.note = '従来方式のため変調せず'; log('注意: 変調は画面方式のときだけです．この測定は無変調で測ります'); }
-  const fcTxt = `${(inp.fcNominalHz / 1e6).toFixed(3)}MHz`;
+  const fcTxt = `${formatMHz(inp.fcNominalHz)}MHz`;
 
   try {
     let rsp = null;
@@ -3466,7 +3521,7 @@ ${inp.model} / ${inp.sn} / ${fcTxt} / ${inp.powerW} W / ${lpfTxt} と同じ条�
         inp.powerW = radioSetup.powerW;
         $('inPower').value = String(radioSetup.powerW);
       }
-      if (!safetyCheck()) throw new Error('tinySA の入力レベルが絶対最大を超えます．ATT を確認してください．');
+      if (!safetyCheck()) throw new Error('tinySA の入力レベルが上限以上です．ATT を確認してください．');
     }
 
     // LPF あり測定時は，LPF なし測定と条件が同じか確認
@@ -3489,7 +3544,7 @@ ${inp.model} / ${inp.sn} / ${fcTxt} / ${inp.powerW} W / ${lpfTxt} と同じ条�
     }
     if (MOCK) { dev.lpf = lpf; dev.carrierHz = inp.fcNominalHz; dev.carrierRawDbm = MOCK_NOTX ? -200 : wToDbm(inp.powerW) - inp.attDb - inp.cableDb; }
     // 画面に補正後の値を表示（送信前に設定・確認）
-    extInfo = await applyExtGain(inp.attDb + inp.cableDb, refLevelFor(inp.powerW));
+    extInfo = await applyExtGain(pathLoss(inp), refLevelFor(inp.powerW));
 
     // 送信開始
     if (pttMode === 'manual') {
@@ -3536,7 +3591,7 @@ ${inp.model} / ${inp.sn} / ${fcTxt} / ${inp.powerW} W / ${lpfTxt} と同じ条�
     // 画面方式は画面ごとに掃引・撮影する（写真と判定のデータが同じ掃引）
     const acq = p.screen
       ? await runScreens(p, inp.fcNominalHz, (t) => setProgress(done++, total, t), inp.intAtt, { capture: true, beforeSpur: mod.wanted ? async (sc) => {
-          // 帯域外の画面の後で変調音を出す（失敗したら無変調のまま続ける）
+          // 帯域外の測定後に変調を開始する．
           try {
             const r = await modTone.start(mod.source);
             Object.assign(mod, { on: true, coupling: $('modCoupling').value, source: r.kind, gain: r.gain, sink: r.sink, startedBefore: sc.id });
@@ -3545,7 +3600,7 @@ ${inp.model} / ${inp.sn} / ${fcTxt} / ${inp.powerW} W / ${lpfTxt} と同じ条�
                 cal.sink === $('inModSink').value) mod.note = cal.note;
             log(`変調音 開始：${r.kind === 'g227' ? 'ITU-T G.227 疑似音声' : r.toneHz + 'Hz'} 音量 ${r.gain} ${mod.coupling} 出力先 ${r.sink}（${sc.label} から）`);
             await sleep(500);   // 変調が安定するまで
-          } catch (e) { mod.note = '変調音を出せず無変調: ' + e.message; log('警告: 変調音を出せませんでした．無変調で続けます: ' + e.message); }
+          } catch (e) { throw new Error('変調音を開始できません：' + e.message); }
         } : null })
       : await runScans(p, inp.fcNominalHz, (t) => setProgress(done++, total, t), inp.intAtt);
     const { oobData, spurData, nearData, harmData, issues } = acq;
@@ -3663,7 +3718,7 @@ ${inp.model} / ${inp.sn} / ${fcTxt} / ${inp.powerW} W / ${lpfTxt} と同じ条�
     } else if (fail && lpf) {
       setGuide(`フィルタあり でも基準値を超過しています．接続・ATT・フィルタを確認してください．${releaseTxt}`, 'ng');
     } else if (unk) {
-      setGuide(`${p.label} ${lpfTxt}：判定不可の点があります（測定器起因の可能性．ログ・CSV を確認）．${releaseTxt}`, 'warn');
+      setGuide(`${p.label} ${lpfTxt}：判定できない項目があります．ログと CSV を確認してください．${releaseTxt}`, 'warn');
     } else {
       setGuide(`${p.label} ${lpfTxt}：基準内です．${releaseTxt}`, 'ok');
     }
@@ -3698,7 +3753,8 @@ ${inp.model} / ${inp.sn} / ${fcTxt} / ${inp.powerW} W / ${lpfTxt} と同じ条�
  * ===================================================================== */
 async function sweepTimeTest(band, mode) {
   const quick = mode === 'quick';
-  const fcHz = Math.round(Number(band === '144MHz' ? $('inFc144').value : $('inFc430').value) * 1e6) || Math.round(PRESETS[band].fcDefaultMHz * 1e6);
+  const fcHz = readFrequency(band);
+  if (!fcHz) return alertBox(frequencyError(band));
   const p = effectivePreset(band, readOpts(), fcHz);
   const intAtt = readIntAtt();
   if (intAtt.err) { alertBox(intAtt.err); return; }
@@ -3891,9 +3947,10 @@ function reportSelection() {
   const last = results[results.length - 1].m;
   const sel = {};
   // 帯域ごとに LPF ありの最新の測定．LPF ありが無い帯域だけ LPF なしの最新（LPF なしのデータは保存のみで成績書には書かない）
-  for (const r of results) if (r.m.model === last.model && r.m.sn === last.sn && (r.m.lpf || !(sel[r.m.band] && sel[r.m.band].m.lpf))) sel[r.m.band] = r;
+  for (const r of results) if (!r.a.invalid && r.m.model === last.model && r.m.sn === last.sn && (r.m.lpf || !(sel[r.m.band] && sel[r.m.band].m.lpf))) sel[r.m.band] = r;
+  if (!Object.keys(sel).length) throw new Error('成績書に使える有効な測定がありません');
   // 電力計の読み・機材（成績書を作る時点の画面の値）
-  const meter = {}; for (const b of Object.keys(PRESETS)) meter[b] = meterReading(b);
+  const meter = {}; for (const b of Object.keys(sel)) meter[b] = meterReading(b);
   return applyOobOmit({ model: last.model, sn: last.sn, sel, meter, meterUsed: meterUsed(), equipText: $('equipText').value });
 }
 
@@ -4078,7 +4135,8 @@ async function init() {
   const ia = readIntAtt();
   if (!ia.err) {
     for (const band of Object.keys(PRESETS)) {
-      const fcHz = Math.round(Number(band === '144MHz' ? $('inFc144').value : $('inFc430').value) * 1e6) || Math.round(PRESETS[band].fcDefaultMHz * 1e6);
+      const fcHz = readFrequency(band);
+      if (!fcHz) continue;
       try { await ensureBaseline(band, effectivePreset(band, readOpts(), fcHz), ia.v); } catch (e) { log('ベースライン読み込みエラー: ' + e.message); }
     }
   }

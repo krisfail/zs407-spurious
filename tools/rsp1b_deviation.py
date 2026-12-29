@@ -38,7 +38,7 @@ def measure(iq):
     freq = np.angle(z[1:] * z[:-1].conj()) * (RATE / (2*np.pi))
     error = freq.mean()
     if abs(error) > 5000:
-        raise ValueError("設定周波数と受信した搬送波の差が 5 kHz を超えています．送信周波数を確認してください")
+        raise ValueError(f"搬送波のずれが {error:+.0f} Hz で ±5 kHz の範囲外です．送信周波数を確認してください")
     tone = np.exp(2j*np.pi*1000*np.arange(freq.size)/RATE)
     coef = 2 * np.mean((freq-error) * tone.conj())
     deviation = abs(coef) / np.sinc(1000/RATE)

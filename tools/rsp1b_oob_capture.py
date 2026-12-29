@@ -19,6 +19,8 @@ def relative_level_db(power, carrier_power):
 
 def reference_gains(tuned_hz, ref_dbm):
     # RSP Spectrum Analyser 1.21.1, RSP1B columns 3, 5 and 9. IF reduction in dB.
+    if type(ref_dbm) is not int or ref_dbm not in range(-100, 21, 10):
+        raise ValueError("invalid RSP1B reference level preset")
     i = (ref_dbm + 100) // 10
     if 30e6 <= tuned_hz < 60e6:
         return (0,0,0,0,0,1,2,3,4,5,6,6,6)[i], (40,40,40,40,40,50,59,59,40,59,40,59,59)[i]
@@ -139,7 +141,7 @@ def main(args=None):
         print(f"RX only: LNA state {args.rfgr}, IF GR {args.ifgr_db} dB", flush=True)
     iq, serial, gain = receive(args)
     captured = dt.datetime.now().astimezone().isoformat(timespec="seconds")
-    if not serial or (not rtl and not math.isfinite(gain)):
+    if not serial or (not rtl and (gain is None or not math.isfinite(gain))):
         raise SystemExit("missing receiver identity or invalid gain")
     if model != "RSP1B":
         serial = model + ":" + serial
@@ -188,8 +190,6 @@ def main(args=None):
             raise SystemExit("CAL OUT reference belongs to a different receiver")
         delta = args.gain_delta_db
         if delta is None:
-            if not gain or not cal["gain_db"]:
-                raise SystemExit("API gain unavailable; supply measured --gain-delta-db")
             delta = gain - cal["gain_db"]
         tx_dbm = carrier_dbfs - cal["peak_dbfs"] - 36.5 - cal["cable_db"] - delta + args.path_loss_db
         print(f"CAL OUT referenced carrier: {tx_dbm:.2f} dBm (gain delta {delta:+.2f} dB)")
@@ -198,8 +198,6 @@ def main(args=None):
                           gain_delta_db=delta, delta_source="api" if args.gain_delta_db is None else "measured",
                           path_loss_db=args.path_loss_db)
     elif args.path_loss_db is not None:
-        if not gain:
-            raise SystemExit("no system gain reported for API level estimate")
         # RSP Spectrum Analyser 1.21.1 ConvertTodBm: 1.5 V peak, 50 ohm.
         full_scale_dbm = 10 * math.log10(1000 * 1.5**2 / (2 * 50))
         tx_dbm = carrier_dbfs + full_scale_dbm - gain + args.path_loss_db
